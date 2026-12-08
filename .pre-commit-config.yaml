@@ -1,0 +1,40 @@
+# Hooks run in CI and, optionally, locally if pre-commit is installed.
+# Docker-only equivalent on your machine: `make check` (or ./tasks.ps1 check).
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: detect-private-key
+      - id: mixed-line-ending
+        args: [--fix=lf]
+        exclude: \.ps1$
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+        files: ^backend/
+
+  - repo: https://github.com/psf/black-pre-commit-mirror
+    rev: 26.12.0
+    hooks:
+      - id: black
+        files: ^backend/
+
+  # Mypy needs the project's dependencies, so it runs through uv in the backend.
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy (strict)
+        language: system
+        entry: sh -c "cd backend && uv run --locked mypy"
+        pass_filenames: false
+        files: ^backend/.*\.py$

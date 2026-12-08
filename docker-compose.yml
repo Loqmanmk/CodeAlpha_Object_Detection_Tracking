@@ -1,0 +1,30 @@
+# Development stack: source is bind-mounted, dependencies live in named volumes
+# so nothing is installed on the host machine.
+name: detection
+
+services:
+  backend:
+    build:
+      context: ./backend
+      target: dev
+    image: detection-backend:dev
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      TRACKER_ENV: development
+    volumes:
+      - ./backend:/app
+      - ./outputs:/app/outputs
+      - backend-venv:/opt/venv
+      - uv-cache:/home/app/.cache/uv
+      - model-cache:/home/app/.cache/models
+    # Placeholder until the web server lands (Phase 5): keeps the container
+    # available for `make shell-backend`. One-off tasks use `docker compose run`.
+    command: ["sleep", "infinity"]
+    init: true
+
+volumes:
+  backend-venv:
+  uv-cache:
+  model-cache:

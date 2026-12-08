@@ -1,0 +1,64 @@
+# Pipeline configuration.
+# Any value can be overridden with an environment variable:
+#   TRACKER_<SECTION>__<KEY>=value      e.g. TRACKER_DETECTOR__CONFIDENCE=0.5
+# Line and zone coordinates are normalised to [0, 1] (x = width, y = height),
+# so they stay valid whatever the input resolution.
+
+source:
+  kind: file              # file | browser | stream | webcam (webcam = Linux only)
+  path: samples/demo.mp4  # used when kind = file
+  url: null               # used when kind = stream (rtsp / http / https only)
+  device_index: 0         # used when kind = webcam
+  resize_width: 640       # resize before inference (null = keep original)
+  frame_skip: 0           # process 1 frame, then skip N (0 = process every frame)
+
+detector:
+  name: yolo
+  model: yolo26n.pt       # NMS-free, fast on CPU
+  fallback_model: yolo11n.pt
+  confidence: 0.35
+  iou: 0.5
+  classes: [person, car]  # COCO names; [] = all classes
+  device: cpu             # cpu | cuda | auto
+  image_size: 640         # multiple of 32
+  warmup: true
+
+tracker:
+  name: deepsort
+  deepsort:
+    max_age: 30           # frames a lost track is kept alive
+    n_init: 3             # detections needed before a track is confirmed
+    max_iou_distance: 0.7
+    max_cosine_distance: 0.2
+    nn_budget: 100
+    embedder: mobilenet
+    half_precision: false
+
+analyzers:
+  line_counter:
+    enabled: true
+    id: main
+    # Walking from start to end, crossing from left side to right side = "in".
+    start: [0.0, 0.6]
+    end: [1.0, 0.6]
+  zone_dwell:
+    enabled: false
+    zones:
+      - id: entrance
+        polygon: [[0.1, 0.5], [0.4, 0.5], [0.4, 0.95], [0.1, 0.95]]
+
+rendering:
+  box_thickness: 2
+  font_scale: 0.5
+  trail_length: 30        # points kept per track for the motion trail
+  show_confidence: true
+  show_fps: true
+  fps_window: 30          # frames in the FPS moving average
+  palette_seed: 42        # stable colour per track id
+  line_color: [0, 215, 255]   # BGR
+  zone_color: [255, 160, 0]   # BGR
+  text_color: [255, 255, 255] # BGR
+
+output:
+  dir: outputs
+  codec: mp4v             # mp4v | avc1 | XVID

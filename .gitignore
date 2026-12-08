@@ -1,0 +1,58 @@
+# ---------- Environment & secrets ----------
+.env
+.env.*
+!.env.example
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# ---------- Node / frontend ----------
+node_modules/
+frontend/dist/
+.pnpm-store/
+*.tsbuildinfo
+.vite/
+coverage/
+
+# ---------- Model weights & caches ----------
+*.pt
+*.pth
+*.onnx
+*.engine
+runs/
+
+# ---------- Media, outputs & exports ----------
+samples/*.mp4
+backend/samples/*.mp4
+backend/samples/*.avi
+backend/samples/*.mov
+backend/samples/*.webm
+outputs/*
+!outputs/.gitkeep
+*.csv
+
+# ---------- Local data ----------
+*.db
+*.sqlite
+*.sqlite3
+uploads/
+
+# ---------- Editors & OS ----------
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+.DS_Store
+Thumbs.db

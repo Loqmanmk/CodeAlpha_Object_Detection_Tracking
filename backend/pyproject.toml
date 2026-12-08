@@ -1,0 +1,81 @@
+[project]
+name = "tracker"
+version = "0.1.0"
+description = "Real-time object detection, tracking and analytics pipeline."
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "numpy>=2.5.5",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "pyyaml>=6.0.4",
+    "structlog>=26.1.0",
+]
+
+[dependency-groups]
+dev = [
+    "black>=26.12.0",
+    "mypy>=2.4.1",
+    "pip-audit>=2.10.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "types-pyyaml",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "tracker"
+module-root = ""
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+src = ["."]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "B", "UP", "N", "S", "SIM", "RUF", "PL", "PT", "C4", "T20", "D",
+]
+# Not selected: "TC" (type-checking-only imports). Pydantic and runtime_checkable
+# Protocols resolve annotations at runtime, so those imports must stay real.
+ignore = [
+    "D100", "D104", "D105", "D107",   # module/package/magic/__init__ docstrings are optional
+    "D203", "D213",                   # pick one docstring style (D211 + D212)
+    "PLR2004",                        # magic numbers are fine in geometry code and tests
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "D", "PLR0913"]
+
+# ---------------------------------------------------------------- black
+[tool.black]
+line-length = 100
+target-version = ["py314"]
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.14"
+files = ["tracker", "tests"]
+strict = true
+warn_unreachable = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+xfail_strict = true
+filterwarnings = ["error"]
