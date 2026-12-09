@@ -54,6 +54,32 @@ jobs:
       - name: pip-audit
         run: uv run --locked pip-audit --skip-editable
 
+  frontend:
+    name: Frontend (lint, types, tests, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - name: Install pnpm (pinned, same as the Docker image)
+        run: npm install --global pnpm@12.28.0
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Lint and formatting
+        run: pnpm lint
+      - name: Type check
+        run: pnpm typecheck
+      - name: Tests
+        run: pnpm test
+      - name: Production build
+        run: pnpm build
+      - name: pnpm audit
+        run: pnpm audit
+
   hygiene:
     name: Pre-commit hooks
     runs-on: ubuntu-latest
@@ -78,5 +104,13 @@ jobs:
           context: backend
           target: dev
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Build frontend dev image
+        uses: docker/build-push-action@v7
+        with:
+          context: frontend
+          target: dev
+          push: false
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend

@@ -28,7 +28,7 @@ On Windows PowerShell, use `./tasks.ps1 <task>` instead of `make <task>`
 |---|---|
 | `make download-sample` | Fetch the free-licensed demo video (CC BY 4.0) |
 | `make run-cli src=samples/demo.mp4` | Annotate a video; result saved to `outputs/` |
-| `make up` / `make down` | Start / stop the API (http://localhost:8000, docs at `/api/docs`) |
+| `make up` / `make down` | Start / stop the dashboard (http://localhost:5173) and API (`/api/docs`) |
 | `make logs` | Follow logs |
 | `make test` | Run the test suite |
 | `make lint` | Lint and check formatting |
@@ -38,6 +38,18 @@ On Windows PowerShell, use `./tasks.ps1 <task>` instead of `make <task>`
 | `make audit` | Scan dependencies for known vulnerabilities |
 | `make shell-backend` | Shell inside the backend container |
 | `make add-py pkg=<name>` | Add a Python dependency (updates `uv.lock`) |
+| `make add-js pkg=<name>` | Add a frontend dependency (updates `pnpm-lock.yaml`) |
+
+## Dashboard
+
+`make up` (or `./tasks.ps1 up`) starts the API and the dashboard at
+**http://localhost:5173**. Pick a source (sample video, your file, your camera
+or a network stream), choose what to count, press **Start counting**. The page
+shows the annotated video, the In/Out tally, a chart of running totals and the
+latest crossings; **Download CSV** exports every crossing.
+
+Built with React 19, TypeScript, Vite and Tailwind CSS v4. Design decisions:
+[`docs/design/dashboard.md`](docs/design/dashboard.md).
 
 ## Web API (`/api/v1`)
 

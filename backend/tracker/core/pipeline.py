@@ -51,6 +51,8 @@ class FrameResult:
     fps: float
     stats: Mapping[str, int | float] = field(default_factory=dict)
     frame_index: int = 0
+    timestamp: float = 0.0
+    """Position of the frame in the source (video time for files)."""
     unique_tracks: int = 0
 
 
@@ -143,6 +145,7 @@ class Pipeline:
             fps=fps,
             stats=stats,
             frame_index=frame.index,
+            timestamp=frame.timestamp,
             unique_tracks=len(self._seen_track_ids),
         )
         for listener in self._listeners:

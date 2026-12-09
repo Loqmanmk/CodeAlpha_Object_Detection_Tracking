@@ -1,0 +1,187 @@
+@import "tailwindcss";
+
+/* Dark mode follows a class on <html>, set from the system preference or the toggle. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens (see docs/design/dashboard.md). Tailwind's default palette and
+ * scales are cleared so only these values can be used in components.
+ */
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+
+  --font-sans: "Overpass Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Overpass Mono Variable", ui-monospace, "SFMono-Regular", monospace;
+
+  /* Type scale: 12 / 14 / 16 / 18 / 24 / 36 / 60 */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 2rem;
+  --text-2xl: 2.25rem;
+  --text-2xl--line-height: 2.5rem;
+  --text-tally: 3.75rem;
+  --text-tally--line-height: 1;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 9999px;
+
+  --shadow-raised: 0 1px 2px rgb(21 25 29 / 0.08), 0 4px 12px rgb(21 25 29 / 0.08);
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 250ms;
+
+  --animate-shimmer: shimmer 1.4s linear infinite;
+  --animate-tick: tick var(--duration-slow) var(--ease-standard);
+  --animate-toast-in: toast-in var(--duration-base) var(--ease-standard);
+
+  @keyframes shimmer {
+    from {
+      background-position: -200% 0;
+    }
+    to {
+      background-position: 200% 0;
+    }
+  }
+  @keyframes tick {
+    from {
+      transform: translateY(-6%);
+      opacity: 0.55;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+  @keyframes toast-in {
+    from {
+      transform: translateY(8px);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+}
+
+/* Semantic colours: components use these names, never raw values. */
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-rule: var(--rule);
+  --color-signal: var(--signal);
+  --color-signal-ink: var(--signal-ink);
+  --color-monitor: var(--monitor);
+  --color-monitor-ink: var(--monitor-ink);
+  --color-focus: var(--focus);
+  --color-series-in: var(--series-in);
+  --color-series-out: var(--series-out);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warn-soft: var(--warn-soft);
+}
+
+:root {
+  color-scheme: light;
+  --canvas: #e9ecef;
+  --surface: #f7f8f9;
+  --sunken: #dde1e5;
+  --ink: #16191d;
+  --ink-muted: #4e5761;
+  --rule: #c9ced4;
+  --signal: #ffd23f;
+  --signal-ink: #16191d;
+  --monitor: #15191d;
+  --monitor-ink: #e9ecef;
+  --focus: #1d5fd1;
+  --series-in: #257de0;
+  --series-out: #f47230;
+  --ok: #067647;
+  --warn: #9a4c06;
+  --danger: #b42318;
+  --danger-soft: #fbe4e2;
+  --warn-soft: #fcefd9;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --canvas: #1b1f24;
+  --surface: #22272d;
+  --sunken: #121519;
+  --ink: #eceef0;
+  --ink-muted: #a2abb5;
+  --rule: #353c44;
+  --focus: #ffd23f;
+  --series-in: #338ced;
+  --series-out: #e76624;
+  --ok: #47cd89;
+  --warn: #fdb022;
+  --danger: #f97066;
+  --danger-soft: #3d1f1d;
+  --warn-soft: #3b2c12;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--canvas);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    min-height: 100dvh;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility skeleton {
+  background-image: linear-gradient(
+    90deg,
+    var(--sunken) 0%,
+    color-mix(in oklab, var(--sunken), var(--surface) 55%) 50%,
+    var(--sunken) 100%
+  );
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+}

@@ -50,8 +50,28 @@ services:
       start_period: 60s
     init: true
 
+  frontend:
+    build:
+      context: ./frontend
+      target: dev
+    image: detection-frontend:dev
+    environment:
+      VITE_API_PROXY_TARGET: http://backend:8000
+      CHOKIDAR_USEPOLLING: "true"
+    # Install from the lockfile on start (fast when the volume is warm), then serve.
+    command: ["sh", "-c", "pnpm install --frozen-lockfile && pnpm dev"]
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ./frontend:/app
+      - frontend-node-modules:/app/node_modules
+    depends_on:
+      - backend
+    init: true
+
 volumes:
   backend-venv:
   uv-cache:
   model-cache:
   app-data:
+  frontend-node-modules:

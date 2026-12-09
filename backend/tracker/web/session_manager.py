@@ -150,6 +150,7 @@ class Session:
                 frames=self._frames,
                 active_tracks=len(result.tracks),
                 unique_tracks=result.unique_tracks,
+                position_s=round(result.timestamp, 2),
                 counts=counts_from_stats(result.stats),
             )
 

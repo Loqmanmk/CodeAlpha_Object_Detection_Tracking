@@ -22,3 +22,16 @@ updates:
     directory: /
     schedule:
       interval: weekly
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    groups:
+      frontend-dev-tools:
+        dependency-type: development
+
+  - package-ecosystem: docker
+    directory: /frontend
+    schedule:
+      interval: weekly

@@ -143,6 +143,8 @@ class LiveStats(BaseModel):
     frames: int = 0
     active_tracks: int = 0
     unique_tracks: int = 0
+    position_s: float = 0.0
+    """Where processing is in the source: video time for files, time since start for live."""
     counts: Counts = Field(default_factory=Counts)
 
 
