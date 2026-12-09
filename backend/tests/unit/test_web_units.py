@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from tracker.core.domain import LineCrossed, ZoneExited
 from tracker.web.cache import InMemoryCache, create_cache
 from tracker.web.errors import ApiError
-from tracker.web.schemas import SessionCreate, counts_from_stats, live_event
+from tracker.web.schemas import SessionCreate, counts_from_stats, live_event, zones_from_stats
 from tracker.web.settings import WebSettings
 from tracker.web.uploads import _signature_matches
 from tracker.web.url_guard import check_stream_url
@@ -150,3 +150,28 @@ class TestSchemas:
 )
 def test_file_signatures(extension: str, head: bytes, expected: bool) -> None:
     assert _signature_matches(extension, head) is expected
+
+
+def test_zones_from_flat_stats() -> None:
+    zones = zones_from_stats(
+        {
+            "zone_dwell.parking.inside": 2,
+            "zone_dwell.parking.visits": 5,
+            "zone_dwell.parking.avg_dwell_s": 4.25,
+            "zone_dwell.parking.max_dwell_s": 12.0,
+            "zone_dwell.dock-1.visits": 1,
+            "line_counter.in": 3,
+        }
+    )
+
+    by_id = {zone.zone_id: zone for zone in zones}
+    assert set(by_id) == {"parking", "dock-1"}
+    assert by_id["parking"].inside == 2
+    assert by_id["parking"].avg_dwell_s == 4.25
+    assert by_id["dock-1"].visits == 1
+    assert by_id["dock-1"].max_dwell_s == 0.0
+
+
+def test_session_create_accepts_every_tracker() -> None:
+    for name in ("deepsort", "sort", "bytetrack"):
+        assert SessionCreate.model_validate({"source": {"kind": "demo"}, "tracker": name})

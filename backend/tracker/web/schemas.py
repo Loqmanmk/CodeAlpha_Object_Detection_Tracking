@@ -60,7 +60,7 @@ class SessionCreate(_Strict):
     source: SourceIn
     classes: Annotated[list[str], Field(max_length=80)] | None = None
     confidence: Annotated[float, Field(ge=0.05, le=0.95)] | None = None
-    tracker: Literal["deepsort"] | None = None
+    tracker: Literal["deepsort", "sort", "bytetrack"] | None = None
 
     @field_validator("classes")
     @classmethod
@@ -133,6 +133,16 @@ class Counts(BaseModel):
     out_by_class: dict[str, int] = Field(default_factory=dict)
 
 
+class ZoneLive(BaseModel):
+    """Time spent in one zone."""
+
+    zone_id: str
+    inside: int = 0
+    visits: int = 0
+    avg_dwell_s: float = 0.0
+    max_dwell_s: float = 0.0
+
+
 class LiveStats(BaseModel):
     """Sent every ``stats_interval_s`` over the WebSocket."""
 
@@ -146,6 +156,7 @@ class LiveStats(BaseModel):
     position_s: float = 0.0
     """Where processing is in the source: video time for files, time since start for live."""
     counts: Counts = Field(default_factory=Counts)
+    zones: list[ZoneLive] = Field(default_factory=list)
 
 
 class LiveEvent(BaseModel):
@@ -181,6 +192,22 @@ def counts_from_stats(stats: Mapping[str, int | float]) -> Counts:
         in_by_class=in_by_class,
         out_by_class=out_by_class,
     )
+
+
+def zones_from_stats(stats: Mapping[str, int | float]) -> list[ZoneLive]:
+    """Turn flat stats (``zone_dwell.parking.inside``) into one entry per zone."""
+    prefix = "zone_dwell."
+    fields: dict[str, dict[str, float]] = {}
+    for key, value in stats.items():
+        if not key.startswith(prefix):
+            continue
+        zone_id, _, metric = key.removeprefix(prefix).rpartition(".")
+        if zone_id and metric in ZoneLive.model_fields:
+            fields.setdefault(zone_id, {})[metric] = value
+    return [
+        ZoneLive.model_validate({"zone_id": zone_id, **values})
+        for zone_id, values in fields.items()
+    ]
 
 
 def live_event(event: Event) -> LiveEvent:

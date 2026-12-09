@@ -13,6 +13,7 @@ import {
   uploadVideo,
   websocketUrl,
   type SessionSource,
+  type TrackerName,
   type UploadHandle,
 } from "../../api/sessions";
 import { SessionSocket } from "../../api/socket";
@@ -29,6 +30,7 @@ export interface StartOptions {
   source: StartSource;
   classes: string[];
   confidence: number;
+  tracker: TrackerName;
 }
 
 function messageFor(error: unknown): string {
@@ -96,6 +98,7 @@ export function useSession() {
           source,
           classes: options.classes,
           confidence: options.confidence,
+          tracker: options.tracker,
         });
         if (stale()) {
           deleteSession(session.session_id).catch(() => undefined);

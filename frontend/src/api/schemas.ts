@@ -62,6 +62,15 @@ const counts = z.object({
 });
 export type Counts = z.infer<typeof counts>;
 
+const zoneLive = z.object({
+  zone_id: z.string(),
+  inside: z.number().int(),
+  visits: z.number().int(),
+  avg_dwell_s: z.number(),
+  max_dwell_s: z.number(),
+});
+export type ZoneLive = z.infer<typeof zoneLive>;
+
 export const liveStats = z.object({
   type: z.literal("stats"),
   status: sessionStatus,
@@ -73,6 +82,7 @@ export const liveStats = z.object({
   /** Video time for files, time since start for live sources. */
   position_s: z.number().nonnegative().default(0),
   counts,
+  zones: z.array(zoneLive).default([]),
 });
 export type LiveStats = z.infer<typeof liveStats>;
 

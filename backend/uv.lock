@@ -487,6 +487,21 @@ wheels = [
 ]
 
 [[package]]
+name = "lap"
+version = "0.5.14"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e7/57/acf44b2f4be1f25eb1c8d07586ea07cfd27f5a6bc95daa7a59f9784bba32/lap-0.5.14.tar.gz", hash = "sha256:06488beb256649a291dc1d8bbd11920c8dc70c3e61057645f68131c479a2a549", size = 1545593, upload-time = "2026-11-03T12:33:14.067Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6a/41/1566b4b054a44e0a44bfcbbc8ab7212d44bded7c6b5f066e9494dd484d4a/lap-0.5.14-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:acd6e223beabf6256bb303591f7cb9301562eedb8fbe88628e10d8f736d9670c", size = 1742736, upload-time = "2026-11-03T12:32:12.854Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/d2/1c5d5ce6fe855b18e9d937fc8c96d6c2f8d29f79cc1a224eb29e50ed87ee/lap-0.5.14-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:061f43553840576985cb96650e34ed34716a744b5eb68221a908845010231b33", size = 1736440, upload-time = "2026-11-03T12:32:14.945Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/07/0f2d344598ad5d7d1620ae64e8d05395409c18c9029851e2166fe33da7ed/lap-0.5.14-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:ab6dd8ce9432f623354ca3c912bd78fcd3c8a640087a439b0105d981bd5d8ffd", size = 1730842, upload-time = "2026-11-03T12:32:16.489Z" },
+    { url = "https://files.pythonhosted.org/packages/aa/6b/26fcbd00d8969173f251a41605e449cf8dcccdccc09b633bf8f7512389d6/lap-0.5.14-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:8553331e33b8cead55e57ed993207e1a4370c2abd6007d0279eb7af010f23988", size = 1741684, upload-time = "2026-11-03T12:32:18.117Z" },
+]
+
+[[package]]
 name = "librt"
 version = "0.17.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1267,6 +1282,7 @@ source = { editable = "." }
 dependencies = [
     { name = "deep-sort-realtime" },
     { name = "fastapi" },
+    { name = "lap" },
     { name = "limits" },
     { name = "numpy" },
     { name = "opencv-python-headless" },
@@ -1297,6 +1313,7 @@ dev = [
 requires-dist = [
     { name = "deep-sort-realtime", specifier = ">=1.3.2" },
     { name = "fastapi", specifier = ">=0.165.2" },
+    { name = "lap", specifier = ">=0.5.14" },
     { name = "limits", specifier = ">=5.8.0" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "opencv-python-headless", specifier = ">=5.1.0.95" },

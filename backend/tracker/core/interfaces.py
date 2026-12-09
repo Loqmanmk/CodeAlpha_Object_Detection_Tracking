@@ -21,6 +21,7 @@ from tracker.core.domain import (
     Point,
     Track,
     VideoFrame,
+    ZoneOverlay,
 )
 
 
@@ -122,6 +123,15 @@ class LineOverlayProvider(Protocol):
 
 
 @runtime_checkable
+class ZoneOverlayProvider(Protocol):
+    """Optional capability: an analyzer that wants its zones drawn on the video."""
+
+    def zone_overlays(self) -> Sequence[ZoneOverlay]:
+        """Return zone geometry and live dwell times (data only, no drawing)."""
+        ...
+
+
+@runtime_checkable
 class EventSink(Protocol):
     """Consumes events (CSV logger, WebSocket broadcaster, alerts...)."""
 
@@ -146,6 +156,8 @@ class RenderContext:
     """Recent anchor points per track id, oldest first."""
     lines: Sequence[LineOverlay] = ()
     """Counting lines to draw, with their current totals."""
+    zones: Sequence[ZoneOverlay] = ()
+    """Zones to draw, with who is inside and for how long."""
 
 
 @runtime_checkable

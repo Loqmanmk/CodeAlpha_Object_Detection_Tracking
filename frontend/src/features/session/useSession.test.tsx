@@ -36,7 +36,12 @@ beforeEach(() => {
 async function startDemo() {
   const hook = renderHook(() => useSession(), { wrapper: strict });
   await act(() =>
-    hook.result.current.start({ source: { kind: "demo" }, classes: ["car"], confidence: 0.4 }),
+    hook.result.current.start({
+      source: { kind: "demo" },
+      classes: ["car"],
+      confidence: 0.4,
+      tracker: "sort",
+    }),
   );
   await waitFor(() => {
     expect(hook.result.current.state.session).not.toBeNull();
@@ -52,6 +57,7 @@ describe("useSession", () => {
       source: { kind: "demo" },
       classes: ["car"],
       confidence: 0.4,
+      tracker: "sort",
     });
     expect(socket.connect).toHaveBeenCalledOnce();
     expect(result.current.state.phase).toBe("starting");
@@ -117,7 +123,12 @@ describe("useSession", () => {
     const { result } = renderHook(() => useSession());
 
     await act(() =>
-      result.current.start({ source: { kind: "demo" }, classes: ["car"], confidence: 0.4 }),
+      result.current.start({
+        source: { kind: "demo" },
+        classes: ["car"],
+        confidence: 0.4,
+        tracker: "deepsort",
+      }),
     );
 
     expect(result.current.state.phase).toBe("failed");

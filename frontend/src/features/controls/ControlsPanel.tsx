@@ -6,7 +6,9 @@ import { Button } from "../../components/ui/Button";
 import { ChipGroup } from "../../components/ui/ChipGroup";
 import { SegmentedControl, type SegmentOption } from "../../components/ui/SegmentedControl";
 import { Slider } from "../../components/ui/Slider";
+import type { TrackerName } from "../../api/sessions";
 import { COUNTABLE_CLASSES, DEFAULT_CLASSES, DEFAULT_CONFIDENCE } from "../../lib/classes";
+import { DEFAULT_TRACKER, TRACKERS } from "../../lib/trackers";
 import { formatPercent } from "../../lib/format";
 import type { StartOptions } from "../session/useSession";
 
@@ -39,6 +41,8 @@ export function ControlsPanel({ isActive, canStart, onStart, onStop }: ControlsP
   const [url, setUrl] = useState("");
   const [classes, setClasses] = useState<string[]>([...DEFAULT_CLASSES]);
   const [confidence, setConfidence] = useState(DEFAULT_CONFIDENCE);
+  const [tracker, setTracker] = useState<TrackerName>(DEFAULT_TRACKER);
+  const trackerId = useId();
   const [errors, setErrors] = useState<{ source?: string; classes?: string }>({});
   const fileInput = useRef<HTMLInputElement>(null);
   const urlId = useId();
@@ -66,7 +70,7 @@ export function ControlsPanel({ isActive, canStart, onStart, onStop }: ControlsP
     if (classes.length === 0) next.classes = "Pick at least one thing to count.";
 
     setErrors(next);
-    if (start && !next.classes) onStart({ source: start, classes, confidence });
+    if (start && !next.classes) onStart({ source: start, classes, confidence, tracker });
   };
 
   return (
@@ -183,6 +187,31 @@ export function ControlsPanel({ isActive, canStart, onStart, onStop }: ControlsP
         onChange={setConfidence}
         disabled={isActive}
       />
+
+      <div>
+        <label htmlFor={trackerId} className="mb-2 block text-sm font-semibold text-ink">
+          Tracking method
+        </label>
+        <select
+          id={trackerId}
+          value={tracker}
+          disabled={isActive}
+          aria-describedby={`${trackerId}-hint`}
+          onChange={(event) => {
+            setTracker(event.target.value as TrackerName);
+          }}
+          className="min-h-11 w-full cursor-pointer rounded-md border border-rule bg-surface px-3 text-sm text-ink disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {TRACKERS.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <p id={`${trackerId}-hint`} className="mt-2 text-xs text-ink-muted">
+          {TRACKERS.find((option) => option.id === tracker)?.hint}
+        </p>
+      </div>
 
       {/*
         Distinct keys matter: without them React reuses one <button> and turns

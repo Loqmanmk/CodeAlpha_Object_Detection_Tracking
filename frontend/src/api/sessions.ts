@@ -16,10 +16,13 @@ export type SessionSource =
   | { kind: "stream"; url: string }
   | { kind: "browser" };
 
+export type TrackerName = "deepsort" | "sort" | "bytetrack";
+
 export interface SessionRequest {
   source: SessionSource;
   classes: string[];
   confidence: number;
+  tracker: TrackerName;
 }
 
 export function getHealth(signal?: AbortSignal): Promise<HealthInfo> {

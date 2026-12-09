@@ -32,6 +32,7 @@ from tracker.core.interfaces import (
     Tracker,
     VideoSource,
     Warmable,
+    ZoneOverlayProvider,
 )
 from tracker.core.rendering import OpenCvRenderer
 from tracker.core.sources import create_source
@@ -134,6 +135,12 @@ class Pipeline:
             detections=() if self._tracker else detections,
             trails=self._history.trails(),
             lines=[a.line_overlay() for a in self._analyzers if isinstance(a, LineOverlayProvider)],
+            zones=[
+                zone
+                for a in self._analyzers
+                if isinstance(a, ZoneOverlayProvider)
+                for zone in a.zone_overlays()
+            ],
         )
         annotated = self._renderer.render(frame.image, tracks, context)
         for sink in self._sinks:
@@ -291,7 +298,7 @@ class PipelineBuilder:
         except BaseException:
             source.close()  # do not leak the capture if a model fails to load
             raise
-        forget_after = cfg.tracker.deepsort.max_age
+        forget_after = cfg.tracker.max_age
         for sink in self._event_sinks:
             self._bus.subscribe(sink.handle)
         return Pipeline(

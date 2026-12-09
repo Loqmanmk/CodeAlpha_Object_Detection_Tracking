@@ -9,6 +9,7 @@ from collections.abc import Callable
 
 from tracker.config import AnalyzersConfig
 from tracker.core.analyzers.line_counter import LineCounter
+from tracker.core.analyzers.zone_dwell import ZoneDwell
 from tracker.core.interfaces import Analyzer, EventPublisher
 from tracker.core.registry import Registry
 
@@ -22,6 +23,15 @@ def build_line_counter(
     if not config.line_counter.enabled:
         return None
     return LineCounter(config.line_counter, publisher, forget_after=forget_after)
+
+
+def build_zone_dwell(
+    config: AnalyzersConfig, publisher: EventPublisher, forget_after: int
+) -> ZoneDwell | None:
+    """Registry builder for zone dwell time (needs at least one zone)."""
+    if not config.zone_dwell.enabled or not config.zone_dwell.zones:
+        return None
+    return ZoneDwell(config.zone_dwell, publisher, forget_after=forget_after)
 
 
 class AnalyzerFactory:
@@ -43,3 +53,4 @@ class AnalyzerFactory:
 
 
 AnalyzerFactory.registry.register("line_counter", build_line_counter)
+AnalyzerFactory.registry.register("zone_dwell", build_zone_dwell)

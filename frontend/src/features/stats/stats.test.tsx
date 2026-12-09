@@ -7,6 +7,7 @@ import { CountsChart } from "./CountsChart";
 import { CrossingAnnouncer, MIN_ANNOUNCE_INTERVAL_MS } from "./CrossingAnnouncer";
 import { RecentCrossings } from "./RecentCrossings";
 import { TallyReadout } from "./TallyReadout";
+import { ZoneStats } from "./ZoneStats";
 
 describe("TallyReadout", () => {
   it("shows in, out and live figures", () => {
@@ -114,5 +115,37 @@ describe("CrossingAnnouncer", () => {
     });
     expect(live).toHaveTextContent("Car went in. In 1, out 1.");
     vi.useRealTimers();
+  });
+});
+
+describe("ZoneStats", () => {
+  it("is hidden when the server measures no zones", () => {
+    const { container } = render(<ZoneStats zones={[]} />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("shows who is inside and how long visits last", () => {
+    render(
+      <ZoneStats
+        zones={[
+          {
+            zone_id: "parking_lot",
+            inside: 2,
+            visits: 5,
+            avg_dwell_s: 4.25,
+            max_dwell_s: 12,
+          },
+        ]}
+      />,
+    );
+
+    const zone = screen.getByRole("listitem");
+    expect(screen.getByRole("heading", { name: "Time in zones" })).toBeVisible();
+    expect(zone).toHaveTextContent("Parking lot");
+    expect(zone).toHaveTextContent("Inside now2");
+    expect(zone).toHaveTextContent("Visits5");
+    expect(zone).toHaveTextContent("Average4.3 s");
+    expect(zone).toHaveTextContent("Longest12.0 s");
   });
 });

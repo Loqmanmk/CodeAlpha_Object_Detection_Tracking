@@ -106,3 +106,31 @@ def test_run_writes_an_events_csv(
     assert result.exit_code == 0, result.output
     assert events.read_text(encoding="utf-8").startswith("timestamp,event,track_id")
     assert "IN 0 / OUT 0" in result.output
+
+
+def test_tracker_option_and_zone_summary(
+    synthetic_video: Path, tmp_path: Path, fake_detector_registry: list[DetectorConfig]
+) -> None:
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            "--source", str(synthetic_video),
+            "--output", str(tmp_path / "video.mp4"),
+            "--tracker", "sort",
+            "--max-frames", "5",
+        ],
+    )  # fmt: skip
+
+    assert result.exit_code == 0, result.output
+    assert "with sort" in result.output
+    assert "Zone parking:" in result.output
+
+
+def test_unknown_tracker_is_rejected(
+    synthetic_video: Path, fake_detector_registry: list[DetectorConfig]
+) -> None:
+    result = runner.invoke(app, ["run", "--source", str(synthetic_video), "--tracker", "magic"])
+
+    assert result.exit_code == 2
+    assert "Error" in result.output

@@ -21,6 +21,7 @@ describe("ControlsPanel", () => {
       source: { kind: "demo" },
       classes: ["person", "car"],
       confidence: 0.35,
+      tracker: "deepsort",
     });
   });
 
@@ -96,6 +97,16 @@ describe("ControlsPanel", () => {
     await user.click(screen.getByRole("button", { name: "Stop" }));
 
     expect(onStop).toHaveBeenCalledOnce();
+  });
+
+  it("sends the chosen tracking method and explains it", async () => {
+    const { onStart, user } = setup();
+
+    await user.selectOptions(screen.getByLabelText("Tracking method"), "ByteTrack");
+    expect(screen.getByText(/Keeps IDs through short hiding/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Start counting" }));
+
+    expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ tracker: "bytetrack" }));
   });
 
   it("disables Start until the server is ready", () => {

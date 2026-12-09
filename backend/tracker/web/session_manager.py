@@ -26,7 +26,13 @@ from tracker.core.sinks import MjpegStreamSink
 from tracker.core.sources import BrowserWebSocketSource
 from tracker.logging_setup import get_logger
 from tracker.web.errors import ApiError
-from tracker.web.schemas import LiveStats, SessionStatus, SourceKind, counts_from_stats
+from tracker.web.schemas import (
+    LiveStats,
+    SessionStatus,
+    SourceKind,
+    counts_from_stats,
+    zones_from_stats,
+)
 from tracker.web.settings import WebSettings
 
 logger = get_logger(__name__)
@@ -152,6 +158,7 @@ class Session:
                 unique_tracks=result.unique_tracks,
                 position_s=round(result.timestamp, 2),
                 counts=counts_from_stats(result.stats),
+                zones=zones_from_stats(result.stats),
             )
 
     def _record_event(self, event: Event) -> None:

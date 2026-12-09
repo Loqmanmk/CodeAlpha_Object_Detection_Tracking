@@ -127,11 +127,50 @@ class DeepSortConfig(_StrictModel):
     half_precision: bool = False
 
 
-class TrackerConfig(_StrictModel):
-    """Which tracking strategy to use and its parameters."""
+class SortConfig(_StrictModel):
+    """SORT: Kalman motion model + IoU matching, no appearance (fastest)."""
 
-    name: Literal["deepsort"] = "deepsort"
+    max_age: Annotated[int, Field(ge=1, le=300)] = 30
+    min_hits: Annotated[int, Field(ge=1, le=30)] = 3
+    iou_threshold: UnitFloat = 0.3
+
+
+class ByteTrackConfig(_StrictModel):
+    """ByteTrack (ultralytics implementation): two-stage matching by score.
+
+    The second stage uses low-confidence detections, so it only helps when
+    ``detector.confidence`` is set at or below ``track_low_thresh``.
+    """
+
+    track_high_thresh: UnitFloat = 0.25
+    track_low_thresh: UnitFloat = 0.1
+    new_track_thresh: UnitFloat = 0.25
+    track_buffer: Annotated[int, Field(ge=1, le=300)] = 30
+    match_thresh: UnitFloat = 0.8
+    fuse_score: bool = True
+
+
+type TrackerName = Literal["deepsort", "sort", "bytetrack"]
+
+
+class TrackerConfig(_StrictModel):
+    """Which tracking strategy to use and the parameters of each."""
+
+    name: TrackerName = "deepsort"
     deepsort: DeepSortConfig = DeepSortConfig()
+    sort: SortConfig = SortConfig()
+    bytetrack: ByteTrackConfig = ByteTrackConfig()
+
+    @property
+    def max_age(self) -> int:
+        """Frames the selected tracker keeps a lost object's identity."""
+        match self.name:
+            case "deepsort":
+                return self.deepsort.max_age
+            case "sort":
+                return self.sort.max_age
+            case "bytetrack":
+                return self.bytetrack.track_buffer
 
 
 class LineCounterConfig(_StrictModel):

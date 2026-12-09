@@ -11,6 +11,7 @@ import { useSession } from "./features/session/useSession";
 import { CrossingAnnouncer } from "./features/stats/CrossingAnnouncer";
 import { RecentCrossings } from "./features/stats/RecentCrossings";
 import { TallyReadout } from "./features/stats/TallyReadout";
+import { ZoneStats } from "./features/stats/ZoneStats";
 import { VideoPanel } from "./features/stream/VideoPanel";
 import { useTheme } from "./lib/theme";
 import type { ConnectionState } from "./api/socket";
@@ -134,7 +135,8 @@ export function App() {
           </Suspense>
         </div>
 
-        <div className="[grid-area:events] lg:border-l lg:border-rule lg:pl-8">
+        <div className="flex flex-col gap-6 [grid-area:events] lg:border-l lg:border-rule lg:pl-8">
+          <ZoneStats zones={state.stats?.zones ?? []} />
           <RecentCrossings
             events={state.events}
             csvUrl={

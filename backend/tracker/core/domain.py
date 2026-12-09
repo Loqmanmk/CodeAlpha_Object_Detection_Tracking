@@ -8,6 +8,7 @@ Coordinates are always pixel ``xyxy`` in the frame being processed.
 """
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
@@ -188,6 +189,20 @@ class LineOverlay:
     end: Point
     in_count: int
     out_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class ZoneOverlay:
+    """What the renderer needs to draw a zone and the time spent in it.
+
+    ``polygon`` is normalised to ``[0, 1]``; ``dwell_by_track`` maps each track
+    currently inside to its seconds in the zone so far.
+    """
+
+    zone_id: str
+    polygon: tuple[Point, ...]
+    inside: int
+    dwell_by_track: Mapping[int, float]
 
 
 # ---------------------------------------------------------------- events

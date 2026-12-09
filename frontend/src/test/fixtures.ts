@@ -28,6 +28,7 @@ export function statsFixture(
     active_tracks: 2,
     unique_tracks: 5,
     position_s: 0,
+    zones: [],
     counts: {
       in_total: counts.in ?? 0,
       out_total: counts.out ?? 0,

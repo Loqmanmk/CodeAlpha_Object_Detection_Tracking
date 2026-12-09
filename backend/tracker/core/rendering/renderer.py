@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from tracker.config import RenderingConfig
-from tracker.core.domain import BBox, Frame, LineOverlay, Point, Track
+from tracker.core.domain import BBox, Frame, LineOverlay, Point, Track, ZoneOverlay
 from tracker.core.interfaces import RenderContext
 from tracker.core.rendering.colors import ColorBGR, color_for_id, readable_text_color
 
@@ -15,6 +15,7 @@ _FONT = cv2.FONT_HERSHEY_SIMPLEX
 _BADGE_BACKGROUND: ColorBGR = (24, 24, 24)
 _BADGE_OPACITY = 0.65
 _ARROW_LENGTH = 28
+_ZONE_FILL_OPACITY = 0.18
 
 
 class OpenCvRenderer:
@@ -32,8 +33,14 @@ class OpenCvRenderer:
         """Return an annotated copy; the input frame is never modified."""
         canvas = frame.copy()
         seed = self._config.palette_seed
+        for zone in context.zones:
+            self._draw_zone(canvas, zone)
         for line in context.lines:
             self._draw_counting_line(canvas, line)
+        dwell: dict[int, float] = {}
+        for zone in context.zones:
+            for track_id, seconds in zone.dwell_by_track.items():
+                dwell[track_id] = max(seconds, dwell.get(track_id, 0.0))
         for track in tracks:
             trail = context.trails.get(track.track_id)
             if trail:
@@ -47,6 +54,8 @@ class OpenCvRenderer:
             )
         for track in tracks:
             label = self._label(f"#{track.track_id} {track.class_name}", track.confidence)
+            if track.track_id in dwell:
+                label += f" {dwell[track.track_id]:.0f}s"  # time spent in a zone
             self._draw_box(canvas, track.bbox, color_for_id(track.track_id, seed), label)
         badges = [f"FPS {context.fps:4.1f}"] if self._config.show_fps else []
         prefix_ids = len(context.lines) > 1
@@ -116,6 +125,28 @@ class OpenCvRenderer:
             cv2.addWeighted(overlay, _BADGE_OPACITY, region, 1 - _BADGE_OPACITY, 0, dst=region)
             self._put_text(canvas, text, (x1 + pad, y2 - baseline - pad), self._config.text_color)
             y1 = y2 + gap
+
+    def _draw_zone(self, canvas: Frame, zone: ZoneOverlay) -> None:
+        """Translucent fill, solid outline, and a label with how many are inside."""
+        height, width = canvas.shape[:2]
+        points = np.array(
+            [[round(p.x * width), round(p.y * height)] for p in zone.polygon], dtype=np.int32
+        )
+        color = self._config.zone_color
+        fill = canvas.copy()
+        cv2.fillPoly(fill, [points], color)
+        cv2.addWeighted(fill, _ZONE_FILL_OPACITY, canvas, 1 - _ZONE_FILL_OPACITY, 0, dst=canvas)
+        cv2.polylines(canvas, [points], True, color, self._config.box_thickness, cv2.LINE_AA)
+        # Bottom-left corner, inside the zone: labels of objects (drawn above
+        # their boxes) rarely reach there, so the two do not cover each other.
+        bottom_left = points[np.argmax(points[:, 1] - points[:, 0])]
+        name = zone.zone_id.replace("_", " ").replace("-", " ").capitalize()
+        self._draw_label(
+            canvas,
+            (int(bottom_left[0]) + self._config.box_thickness, int(bottom_left[1])),
+            f"{name}: {zone.inside} inside",
+            color,
+        )
 
     def _draw_counting_line(self, canvas: Frame, line: LineOverlay) -> None:
         """Draw the line, its end points, and an arrow pointing to the "in" side."""

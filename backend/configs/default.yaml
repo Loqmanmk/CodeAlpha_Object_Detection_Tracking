@@ -24,8 +24,8 @@ detector:
   warmup: true
 
 tracker:
-  name: deepsort
-  deepsort:
+  name: deepsort          # deepsort | sort | bytetrack
+  deepsort:               # motion + appearance: steadiest IDs, slowest
     max_age: 30           # frames a lost track is kept alive
     n_init: 3             # detections needed before a track is confirmed
     max_iou_distance: 0.7
@@ -33,6 +33,17 @@ tracker:
     nn_budget: 100
     embedder: mobilenet
     half_precision: false
+  sort:                   # motion only: fastest, more ID switches
+    max_age: 30
+    min_hits: 3
+    iou_threshold: 0.3
+  bytetrack:              # two-stage matching; uses low-score boxes if the detector keeps them
+    track_high_thresh: 0.25
+    track_low_thresh: 0.1
+    new_track_thresh: 0.25
+    track_buffer: 30      # frames a lost track is kept alive
+    match_thresh: 0.8
+    fuse_score: true
 
 analyzers:
   line_counter:
@@ -44,10 +55,11 @@ analyzers:
     start: [0.0, 0.6]
     end: [1.0, 0.6]
   zone_dwell:
-    enabled: false
+    # Time each object spends inside a polygon (same normalised coordinates).
+    enabled: true
     zones:
-      - id: entrance
-        polygon: [[0.1, 0.5], [0.4, 0.5], [0.4, 0.95], [0.1, 0.95]]
+      - id: parking       # the parking bays in the sample video
+        polygon: [[0.28, 0.04], [0.98, 0.04], [0.98, 0.5], [0.28, 0.5]]
 
 rendering:
   box_thickness: 2

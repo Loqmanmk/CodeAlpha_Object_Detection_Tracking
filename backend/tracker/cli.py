@@ -1,5 +1,6 @@
 """Command-line interface: ``python -m tracker run --source samples/demo.mp4``."""
 
+from collections.abc import Mapping
 from contextlib import ExitStack
 from pathlib import Path
 from typing import Annotated, Any
@@ -12,6 +13,7 @@ from tracker.config import (
     DetectorConfig,
     PipelineConfig,
     SourceConfig,
+    TrackerConfig,
     load_config,
 )
 from tracker.core.errors import TrackerError
@@ -43,6 +45,7 @@ def _apply_overrides(
     confidence: float | None,
     classes: str | None,
     model: str | None,
+    tracker: str | None = None,
 ) -> PipelineConfig:
     """Return a re-validated copy of ``config`` with CLI flags applied."""
     source_cfg = config.source
@@ -60,7 +63,12 @@ def _apply_overrides(
     detector_cfg = DetectorConfig.model_validate(
         {**config.detector.model_dump(), **detector_updates}
     )
-    return config.model_copy(update={"source": source_cfg, "detector": detector_cfg})
+    tracker_cfg = config.tracker
+    if tracker is not None:
+        tracker_cfg = TrackerConfig.model_validate({**config.tracker.model_dump(), "name": tracker})
+    return config.model_copy(
+        update={"source": source_cfg, "detector": detector_cfg, "tracker": tracker_cfg}
+    )
 
 
 def _default_output_path(config: PipelineConfig) -> Path:
@@ -105,8 +113,11 @@ def run(  # noqa: PLR0913, PLR0917 - Typer maps each parameter to a CLI option
         Path | None,
         typer.Option("--events", help="Where to save the events CSV (default: next to video)."),
     ] = None,
+    tracker: Annotated[
+        str | None, typer.Option("--tracker", help="deepsort, sort or bytetrack.")
+    ] = None,
 ) -> None:
-    """Process a video, save an annotated copy and a CSV of line crossings."""
+    """Process a video, save an annotated copy and a CSV of crossings and zone visits."""
     try:
         app_config = _load(config)
         pipeline_cfg = _apply_overrides(
@@ -115,6 +126,7 @@ def run(  # noqa: PLR0913, PLR0917 - Typer maps each parameter to a CLI option
             confidence=confidence,
             classes=classes,
             model=model,
+            tracker=tracker,
         )
         output_path = output or _default_output_path(pipeline_cfg)
         events_path = events or output_path.with_name(
@@ -142,10 +154,28 @@ def run(  # noqa: PLR0913, PLR0917 - Typer maps each parameter to a CLI option
         )
     typer.secho(
         f"Done: {summary.frames} frames, {summary.unique_tracks} tracked objects{counts}, "
-        f"{summary.average_fps:.1f} FPS -> {output_path} (events: {events_path})",
+        f"{summary.average_fps:.1f} FPS with {pipeline_cfg.tracker.name} -> {output_path} "
+        f"(events: {events_path})",
         fg=typer.colors.GREEN,
         err=True,
     )
+    for line in _zone_summary(summary.stats):
+        typer.secho(line, err=True)
+
+
+def _zone_summary(stats: Mapping[str, int | float]) -> list[str]:
+    """One readable line per zone, e.g. ``Zone parking: 3 visits, average 4.2 s``."""
+    zones = sorted({key.split(".")[1] for key in stats if key.startswith("zone_dwell.")})
+    lines = []
+    for zone in zones:
+        key = f"zone_dwell.{zone}"
+        lines.append(
+            f"Zone {zone}: {stats.get(f'{key}.visits', 0)} visits, "
+            f"average {stats.get(f'{key}.avg_dwell_s', 0)} s, "
+            f"longest {stats.get(f'{key}.max_dwell_s', 0)} s, "
+            f"{stats.get(f'{key}.inside', 0)} still inside"
+        )
+    return lines
 
 
 def _run(

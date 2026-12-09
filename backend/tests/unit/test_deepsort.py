@@ -137,7 +137,7 @@ def test_reset_forgets_tracks() -> None:
 
 def test_factory_has_deepsort() -> None:
     assert "deepsort" in TrackerFactory.registry.names()
-    with pytest.raises(KeyError, match="available: deepsort"):
+    with pytest.raises(KeyError, match="available: bytetrack, deepsort, sort"):
         TrackerFactory.registry.get("magic")
 
 
