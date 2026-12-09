@@ -10,6 +10,7 @@ from tracker.core.history import TrackHistory
 from tracker.core.interfaces import RenderContext
 from tracker.core.pipeline import Pipeline, PipelineBuilder
 from tracker.core.rendering import OpenCvRenderer
+from tracker.core.sinks import CsvEventLogger
 from tracker.core.trackers import DeepSortTracker, MobileNetEmbedder
 
 
@@ -160,3 +161,46 @@ def test_trails_and_stats_reach_the_renderer() -> None:
     assert contexts[-1].stats == {"recorder.frames": 3}
     assert contexts[-1].detections == (), "raw boxes are hidden once a tracker runs"
     assert contexts[-1].fps > 0
+
+
+def test_line_crossings_flow_to_stats_events_and_csv(tmp_path: Path) -> None:
+    """FakeDetector moves a box right; a vertical line in the middle counts it."""
+    config = PipelineConfig.model_validate(
+        {"analyzers": {"line_counter": {"id": "middle", "start": [0.5, 0.0], "end": [0.5, 1.0]}}}
+    )
+    csv_logger = CsvEventLogger(tmp_path / "events.csv")
+    received: list[object] = []
+    builder = (
+        PipelineBuilder.from_config(config, tmp_path)
+        .with_source(FakeSource(count=20))
+        .with_detector(FakeDetector())
+        .with_tracker(FakeTracker())
+        .add_event_sink(csv_logger)
+    )
+    builder.event_bus.subscribe(received.append)
+
+    summary = builder.build().run()
+
+    # Walking down the vertical line, the right-hand side is screen-left,
+    # so moving right is "out".
+    assert summary.stats["line_counter.out"] == 1
+    assert summary.stats["line_counter.in"] == 0
+    assert len(received) == 1
+    rows = (tmp_path / "events.csv").read_text(encoding="utf-8").splitlines()
+    assert len(rows) == 2
+    assert ",line_crossed,1,person,out,middle," in rows[1]
+
+
+def test_disabled_line_counter_is_not_built(tmp_path: Path) -> None:
+    config = PipelineConfig.model_validate({"analyzers": {"line_counter": {"enabled": False}}})
+
+    summary = (
+        PipelineBuilder.from_config(config, tmp_path)
+        .with_source(FakeSource(count=2))
+        .with_detector(FakeDetector())
+        .with_tracker(FakeTracker())
+        .build()
+        .run()
+    )
+
+    assert summary.stats == {}

@@ -1,5 +1,6 @@
 """Command-line interface: ``python -m tracker run --source samples/demo.mp4``."""
 
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -15,7 +16,7 @@ from tracker.config import (
 )
 from tracker.core.errors import TrackerError
 from tracker.core.pipeline import PipelineBuilder, RunSummary
-from tracker.core.sinks import VideoFileSink, WindowSink
+from tracker.core.sinks import CsvEventLogger, VideoFileSink, WindowSink
 from tracker.core.sources import create_source
 from tracker.logging_setup import configure_logging, get_logger
 
@@ -75,7 +76,7 @@ def _load(config_path: Path | None) -> AppConfig:
 
 
 @app.command()
-def run(  # noqa: PLR0917 - Typer maps each parameter to a CLI option
+def run(  # noqa: PLR0913, PLR0917 - Typer maps each parameter to a CLI option
     source: Annotated[
         Path | None, typer.Option("--source", "-s", help="Video file to process.")
     ] = None,
@@ -100,8 +101,12 @@ def run(  # noqa: PLR0917 - Typer maps each parameter to a CLI option
     model: Annotated[
         str | None, typer.Option("--model", help="Model weights, e.g. yolo11n.pt.")
     ] = None,
+    events: Annotated[
+        Path | None,
+        typer.Option("--events", help="Where to save the events CSV (default: next to video)."),
+    ] = None,
 ) -> None:
-    """Process a video and save an annotated copy."""
+    """Process a video, save an annotated copy and a CSV of line crossings."""
     try:
         app_config = _load(config)
         pipeline_cfg = _apply_overrides(
@@ -111,8 +116,17 @@ def run(  # noqa: PLR0917 - Typer maps each parameter to a CLI option
             classes=classes,
             model=model,
         )
-        summary, output_path = _run(
-            pipeline_cfg, app_config.runtime.models_dir, output, show, max_frames
+        output_path = output or _default_output_path(pipeline_cfg)
+        events_path = events or output_path.with_name(
+            output_path.stem.removesuffix("_annotated") + "_events.csv"
+        )
+        summary = _run(
+            pipeline_cfg,
+            app_config.runtime.models_dir,
+            output_path=output_path,
+            events_path=events_path,
+            show=show,
+            max_frames=max_frames,
         )
     except (ConfigError, TrackerError, ValueError) as exc:
         typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
@@ -121,9 +135,14 @@ def run(  # noqa: PLR0917 - Typer maps each parameter to a CLI option
         typer.secho("Stopped.", err=True)
         raise typer.Exit(EXIT_INTERRUPTED) from None
 
+    counts = ""
+    if "line_counter.in" in summary.stats:
+        counts = (
+            f", IN {summary.stats['line_counter.in']} / OUT {summary.stats['line_counter.out']}"
+        )
     typer.secho(
-        f"Done: {summary.frames} frames, {summary.unique_tracks} tracked objects, "
-        f"{summary.average_fps:.1f} FPS -> {output_path}",
+        f"Done: {summary.frames} frames, {summary.unique_tracks} tracked objects{counts}, "
+        f"{summary.average_fps:.1f} FPS -> {output_path} (events: {events_path})",
         fg=typer.colors.GREEN,
         err=True,
     )
@@ -132,23 +151,30 @@ def run(  # noqa: PLR0917 - Typer maps each parameter to a CLI option
 def _run(
     config: PipelineConfig,
     models_dir: Path,
-    output: Path | None,
+    *,
+    output_path: Path,
+    events_path: Path,
     show: bool,
     max_frames: int | None,
-) -> tuple[RunSummary, Path]:
-    output_path = output or _default_output_path(config)
-    video_source = create_source(config.source)
-    builder = PipelineBuilder.from_config(config, models_dir).with_source(video_source)
-    builder.add_sink(VideoFileSink(output_path, fps=video_source.fps, codec=config.output.codec))
-    window: WindowSink | None = None
-    if show:
-        try:
-            window = WindowSink()
-        except TrackerError:
-            video_source.close()
-            raise
-        builder.add_sink(window)
-    pipeline = builder.build()
+) -> RunSummary:
+    # Open the window first: it is the only optional piece that can refuse to start.
+    window = WindowSink() if show else None
+    with ExitStack() as cleanup:
+        # Until the pipeline exists, release anything opened here if a later step fails.
+        video_source = create_source(config.source)
+        cleanup.callback(video_source.close)
+        csv_logger = CsvEventLogger(events_path)
+        cleanup.callback(csv_logger.close)
+        builder = (
+            PipelineBuilder.from_config(config, models_dir)
+            .with_source(video_source)
+            .add_sink(VideoFileSink(output_path, fps=video_source.fps, codec=config.output.codec))
+            .add_event_sink(csv_logger)
+        )
+        if window is not None:
+            builder.add_sink(window)
+        pipeline = builder.build()
+        cleanup.pop_all()  # the pipeline now owns (and will close) these resources
     if window is not None:
         window.on_quit = pipeline.stop
-    return pipeline.run(max_frames=max_frames), output_path
+    return pipeline.run(max_frames=max_frames)

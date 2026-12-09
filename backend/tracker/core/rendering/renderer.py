@@ -1,25 +1,27 @@
 """OpenCV renderer: the only component that draws on frames."""
 
+import math
 from collections.abc import Sequence
 
 import cv2
 import numpy as np
 
 from tracker.config import RenderingConfig
-from tracker.core.domain import BBox, Frame, Point, Track
+from tracker.core.domain import BBox, Frame, LineOverlay, Point, Track
 from tracker.core.interfaces import RenderContext
 from tracker.core.rendering.colors import ColorBGR, color_for_id, readable_text_color
 
 _FONT = cv2.FONT_HERSHEY_SIMPLEX
 _BADGE_BACKGROUND: ColorBGR = (24, 24, 24)
 _BADGE_OPACITY = 0.65
+_ARROW_LENGTH = 28
 
 
 class OpenCvRenderer:
-    """Draws trails, boxes, labels and the FPS badge.
+    """Draws counting lines, trails, boxes, labels and the FPS/count badges.
 
     Styling comes entirely from ``RenderingConfig``. Drawing order matters:
-    trails first so boxes and labels stay readable on top of them.
+    lines and trails first so boxes and labels stay readable on top of them.
     """
 
     def __init__(self, config: RenderingConfig) -> None:
@@ -30,6 +32,8 @@ class OpenCvRenderer:
         """Return an annotated copy; the input frame is never modified."""
         canvas = frame.copy()
         seed = self._config.palette_seed
+        for line in context.lines:
+            self._draw_counting_line(canvas, line)
         for track in tracks:
             trail = context.trails.get(track.track_id)
             if trail:
@@ -44,8 +48,13 @@ class OpenCvRenderer:
         for track in tracks:
             label = self._label(f"#{track.track_id} {track.class_name}", track.confidence)
             self._draw_box(canvas, track.bbox, color_for_id(track.track_id, seed), label)
-        if self._config.show_fps:
-            self._draw_badge(canvas, f"FPS {context.fps:4.1f}")
+        badges = [f"FPS {context.fps:4.1f}"] if self._config.show_fps else []
+        prefix_ids = len(context.lines) > 1
+        badges += [
+            f"{line.line_id + ': ' if prefix_ids else ''}IN {line.in_count}  OUT {line.out_count}"
+            for line in context.lines
+        ]
+        self._draw_badges(canvas, badges)
         return canvas
 
     def _label(self, text: str, confidence: float) -> str:
@@ -91,17 +100,42 @@ class OpenCvRenderer:
             canvas, text, (x + pad, bottom - baseline - pad), readable_text_color(background)
         )
 
-    def _draw_badge(self, canvas: Frame, text: str) -> None:
-        """Semi-transparent dark badge in the top-left corner."""
-        text_w, text_h, baseline = self._text_box(text)
-        pad, margin = 6, 8
-        x1, y1 = margin, margin
-        x2 = min(canvas.shape[1], x1 + text_w + 2 * pad)
-        y2 = min(canvas.shape[0], y1 + text_h + baseline + 2 * pad)
-        region = canvas[y1:y2, x1:x2]
-        overlay = np.full_like(region, _BADGE_BACKGROUND)
-        cv2.addWeighted(overlay, _BADGE_OPACITY, region, 1 - _BADGE_OPACITY, 0, dst=region)
-        self._put_text(canvas, text, (x1 + pad, y2 - baseline - pad), self._config.text_color)
+    def _draw_badges(self, canvas: Frame, rows: Sequence[str]) -> None:
+        """Stack semi-transparent dark badges in the top-left corner."""
+        pad, margin, gap = 6, 8, 4
+        y1 = margin
+        for text in rows:
+            text_w, text_h, baseline = self._text_box(text)
+            x1 = margin
+            x2 = min(canvas.shape[1], x1 + text_w + 2 * pad)
+            y2 = min(canvas.shape[0], y1 + text_h + baseline + 2 * pad)
+            if y2 <= y1 or x2 <= x1:
+                return  # frame too small for more badges
+            region = canvas[y1:y2, x1:x2]
+            overlay = np.full_like(region, _BADGE_BACKGROUND)
+            cv2.addWeighted(overlay, _BADGE_OPACITY, region, 1 - _BADGE_OPACITY, 0, dst=region)
+            self._put_text(canvas, text, (x1 + pad, y2 - baseline - pad), self._config.text_color)
+            y1 = y2 + gap
+
+    def _draw_counting_line(self, canvas: Frame, line: LineOverlay) -> None:
+        """Draw the line, its end points, and an arrow pointing to the "in" side."""
+        height, width = canvas.shape[:2]
+        start = (round(line.start.x * width), round(line.start.y * height))
+        end = (round(line.end.x * width), round(line.end.y * height))
+        color = self._config.line_color
+        cv2.line(canvas, start, end, color, self._config.box_thickness + 1, cv2.LINE_AA)
+        for point in (start, end):
+            cv2.circle(canvas, point, self._config.box_thickness + 3, color, cv2.FILLED)
+        dx, dy = end[0] - start[0], end[1] - start[1]
+        length = math.hypot(dx, dy)
+        if length == 0:
+            return
+        # (-dy, dx) is the right-hand normal in image coordinates: the "in" side.
+        nx, ny = -dy / length, dx / length
+        mid = ((start[0] + end[0]) // 2, (start[1] + end[1]) // 2)
+        tip = (round(mid[0] + nx * _ARROW_LENGTH), round(mid[1] + ny * _ARROW_LENGTH))
+        cv2.arrowedLine(canvas, mid, tip, color, self._config.box_thickness, cv2.LINE_AA, 0, 0.35)
+        self._put_text(canvas, "IN", (tip[0] + 4, tip[1] + 4), color)
 
     def _put_text(self, canvas: Frame, text: str, origin: tuple[int, int], color: ColorBGR) -> None:
         cv2.putText(

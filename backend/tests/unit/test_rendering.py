@@ -2,7 +2,7 @@ import numpy as np
 
 from tests.fakes import blank_frame
 from tracker.config import RenderingConfig
-from tracker.core.domain import BBox, Detection, Point, Track
+from tracker.core.domain import BBox, Detection, LineOverlay, Point, Track
 from tracker.core.interfaces import RenderContext, Renderer
 from tracker.core.rendering import OpenCvRenderer, color_for_id, readable_text_color
 
@@ -111,3 +111,15 @@ class TestRenderer:
 
         assert shown[12, 12].mean() < 200, "badge darkens the corner"
         assert np.array_equal(hidden, frame)
+
+
+def test_counting_line_arrow_and_count_badge_are_drawn() -> None:
+    frame = blank_frame(200, 100)
+    config = RenderingConfig(show_fps=False)
+    line = LineOverlay("main", Point(0.0, 0.5), Point(1.0, 0.5), in_count=3, out_count=1)
+
+    out = OpenCvRenderer(config).render(frame, [], RenderContext(lines=[line]))
+
+    assert tuple(int(c) for c in out[50, 150]) == config.line_color  # the line itself
+    assert out[60:75, 100].any(), "arrow points down, to the 'in' side"
+    assert out[12, 12].any(), "IN/OUT badge in the corner"

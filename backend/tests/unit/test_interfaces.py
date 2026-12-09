@@ -6,7 +6,7 @@ from typing import Self
 
 import numpy as np
 
-from tracker.core.domain import BBox, Detection, Frame, Track, VideoFrame
+from tracker.core.domain import BBox, Detection, Frame, FrameInfo, Track, VideoFrame
 from tracker.core.interfaces import (
     Analyzer,
     Detector,
@@ -60,7 +60,7 @@ class _Analyzer:
     def name(self) -> str:
         return "fake"
 
-    def process(self, tracks: Sequence[Track], frame_idx: int, timestamp: float) -> None:
+    def process(self, tracks: Sequence[Track], frame: FrameInfo) -> None:
         pass
 
     def stats(self) -> Mapping[str, int | float]:

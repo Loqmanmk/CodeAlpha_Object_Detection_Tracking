@@ -38,7 +38,9 @@ analyzers:
   line_counter:
     enabled: true
     id: main
-    # Walking from start to end, crossing from left side to right side = "in".
+    # Walking from start to end, crossing from the left side to the right side = "in".
+    # With this horizontal default line, objects moving DOWN the image count as "in".
+    # The video shows an arrow pointing to the "in" side.
     start: [0.0, 0.6]
     end: [1.0, 0.6]
   zone_dwell:

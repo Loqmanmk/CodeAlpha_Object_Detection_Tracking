@@ -6,7 +6,7 @@ from typing import Any, Self
 
 import numpy as np
 
-from tracker.core.domain import BBox, Detection, Frame, Track, VideoFrame
+from tracker.core.domain import BBox, Detection, Frame, FrameInfo, Track, VideoFrame
 
 
 def blank_frame(width: int = 64, height: int = 48, value: int = 0) -> Frame:
@@ -94,7 +94,7 @@ class RecordingAnalyzer:
     def name(self) -> str:
         return "recorder"
 
-    def process(self, tracks: Sequence[Track], frame_idx: int, timestamp: float) -> None:
+    def process(self, tracks: Sequence[Track], frame: FrameInfo) -> None:
         self.frames.append(list(tracks))
 
     def stats(self) -> Mapping[str, int | float]:

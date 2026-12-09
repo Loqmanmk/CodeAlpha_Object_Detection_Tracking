@@ -160,6 +160,35 @@ class VideoFrame:
         """Frame height in pixels."""
         return int(self.image.shape[0])
 
+    @property
+    def info(self) -> FrameInfo:
+        """Metadata only, for stages that must not touch pixels (analyzers)."""
+        return FrameInfo(self.index, self.timestamp, self.width, self.height)
+
+
+@dataclass(frozen=True, slots=True)
+class FrameInfo:
+    """Frame metadata without the image: what analyzers are allowed to see."""
+
+    index: int
+    timestamp: float
+    width: int
+    height: int
+
+
+@dataclass(frozen=True, slots=True)
+class LineOverlay:
+    """What the renderer needs to draw a counting line and its totals.
+
+    Coordinates are normalised to ``[0, 1]`` like the configuration.
+    """
+
+    line_id: str
+    start: Point
+    end: Point
+    in_count: int
+    out_count: int
+
 
 # ---------------------------------------------------------------- events
 

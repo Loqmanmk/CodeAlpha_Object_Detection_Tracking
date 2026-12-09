@@ -85,3 +85,24 @@ def test_show_is_refused_in_headless_environments(
 
     assert result.exit_code == 2
     assert "outputs folder" in result.output
+
+
+def test_run_writes_an_events_csv(
+    synthetic_video: Path, tmp_path: Path, fake_detector_registry: list[DetectorConfig]
+) -> None:
+    events = tmp_path / "events.csv"
+
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            "--source", str(synthetic_video),
+            "--output", str(tmp_path / "video.mp4"),
+            "--events", str(events),
+            "--max-frames", "3",
+        ],
+    )  # fmt: skip
+
+    assert result.exit_code == 0, result.output
+    assert events.read_text(encoding="utf-8").startswith("timestamp,event,track_id")
+    assert "IN 0 / OUT 0" in result.output

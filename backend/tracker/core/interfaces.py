@@ -12,7 +12,16 @@ from dataclasses import dataclass, field
 from types import TracebackType
 from typing import Protocol, Self, runtime_checkable
 
-from tracker.core.domain import Detection, Event, Frame, Point, Track, VideoFrame
+from tracker.core.domain import (
+    Detection,
+    Event,
+    Frame,
+    FrameInfo,
+    LineOverlay,
+    Point,
+    Track,
+    VideoFrame,
+)
 
 
 @runtime_checkable
@@ -94,12 +103,34 @@ class Analyzer(Protocol):
         """Stable identifier used in stats payloads and config."""
         ...
 
-    def process(self, tracks: Sequence[Track], frame_idx: int, timestamp: float) -> None:
+    def process(self, tracks: Sequence[Track], frame: FrameInfo) -> None:
         """Update internal state with the tracks visible in this frame."""
         ...
 
     def stats(self) -> Mapping[str, int | float]:
         """Return current aggregate metrics (counts, dwell times...)."""
+        ...
+
+
+@runtime_checkable
+class LineOverlayProvider(Protocol):
+    """Optional capability: an analyzer that wants its line drawn on the video."""
+
+    def line_overlay(self) -> LineOverlay:
+        """Return the line geometry and current counts (data only, no drawing)."""
+        ...
+
+
+@runtime_checkable
+class EventSink(Protocol):
+    """Consumes events (CSV logger, WebSocket broadcaster, alerts...)."""
+
+    def handle(self, event: Event) -> None:
+        """React to one event. Must be quick: it runs on the pipeline thread."""
+        ...
+
+    def close(self) -> None:
+        """Flush and release resources. Must be idempotent."""
         ...
 
 
@@ -113,6 +144,8 @@ class RenderContext:
     """Raw detections to draw when no tracker is configured (detection-only mode)."""
     trails: Mapping[int, Sequence[Point]] = field(default_factory=dict)
     """Recent anchor points per track id, oldest first."""
+    lines: Sequence[LineOverlay] = ()
+    """Counting lines to draw, with their current totals."""
 
 
 @runtime_checkable

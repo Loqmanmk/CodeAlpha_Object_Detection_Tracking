@@ -8,21 +8,25 @@ tests swap any stage for a fake and the CLI and web server share this code.
 
 import threading
 import time
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Self
 
 from tracker.config import PipelineConfig
+from tracker.core.analyzers import AnalyzerFactory
 from tracker.core.detectors import DetectorFactory
 from tracker.core.device import resolve_device
 from tracker.core.domain import Frame, Track, VideoFrame
+from tracker.core.events import EventBus
 from tracker.core.fps import FpsMeter
 from tracker.core.history import TrackHistory
 from tracker.core.interfaces import (
     Analyzer,
     Detector,
+    EventSink,
     FrameSink,
+    LineOverlayProvider,
     RenderContext,
     Renderer,
     Tracker,
@@ -45,6 +49,7 @@ class FrameResult:
     detections: int
     tracks: Sequence[Track]
     fps: float
+    stats: Mapping[str, int | float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +61,8 @@ class RunSummary:
     unique_tracks: int
     elapsed_seconds: float
     stopped_early: bool
+    stats: Mapping[str, int | float] = field(default_factory=dict)
+    """Analyzer stats after the last frame, e.g. ``{"line_counter.in": 3}``."""
 
     @property
     def average_fps(self) -> float:
@@ -79,6 +86,7 @@ class Pipeline:
         tracker: Tracker | None = None,
         analyzers: Sequence[Analyzer] = (),
         sinks: Sequence[FrameSink] = (),
+        event_sinks: Sequence[EventSink] = (),
         history: TrackHistory | None = None,
         fps_meter: FpsMeter | None = None,
         log_every: int = 100,
@@ -89,6 +97,7 @@ class Pipeline:
         self._tracker = tracker
         self._analyzers = tuple(analyzers)
         self._sinks = tuple(sinks)
+        self._event_sinks = tuple(event_sinks)  # subscribed by the builder; closed here
         self._history = history or TrackHistory(max_points=30, forget_after=30)
         self._fps = fps_meter or FpsMeter()
         self._log_every = max(1, log_every)
@@ -106,8 +115,9 @@ class Pipeline:
         self._history.update(tracks)
         self._seen_track_ids.update(track.track_id for track in tracks)
         stats: dict[str, int | float] = {}
+        info = frame.info
         for analyzer in self._analyzers:
-            analyzer.process(tracks, frame.index, frame.timestamp)
+            analyzer.process(tracks, info)
             stats.update(
                 {f"{analyzer.name}.{key}": value for key, value in analyzer.stats().items()}
             )
@@ -117,11 +127,14 @@ class Pipeline:
             stats=stats,
             detections=() if self._tracker else detections,
             trails=self._history.trails(),
+            lines=[a.line_overlay() for a in self._analyzers if isinstance(a, LineOverlayProvider)],
         )
         annotated = self._renderer.render(frame.image, tracks, context)
         for sink in self._sinks:
             sink.write(annotated)
-        return FrameResult(annotated=annotated, detections=len(detections), tracks=tracks, fps=fps)
+        return FrameResult(
+            annotated=annotated, detections=len(detections), tracks=tracks, fps=fps, stats=stats
+        )
 
     def run(self, max_frames: int | None = None) -> RunSummary:
         """Process frames until the source ends, ``stop()`` is called or ``max_frames``.
@@ -130,6 +143,7 @@ class Pipeline:
         user presses Ctrl+C, so no camera or file handle is left open.
         """
         frames = detections = 0
+        stats: Mapping[str, int | float] = {}
         started = time.perf_counter()
         logger.info("pipeline_started", sinks=[type(s).__name__ for s in self._sinks])
         try:
@@ -140,6 +154,7 @@ class Pipeline:
                     result = self.process_frame(frame)
                     frames += 1
                     detections += result.detections
+                    stats = result.stats
                     if frames % self._log_every == 0:
                         logger.info(
                             "pipeline_progress",
@@ -156,6 +171,7 @@ class Pipeline:
             unique_tracks=len(self._seen_track_ids),
             elapsed_seconds=time.perf_counter() - started,
             stopped_early=self._stop.is_set(),
+            stats=stats,
         )
         logger.info(
             "pipeline_finished",
@@ -163,11 +179,13 @@ class Pipeline:
             detections=summary.detections,
             unique_tracks=summary.unique_tracks,
             average_fps=round(summary.average_fps, 2),
+            **summary.stats,
         )
         return summary
 
     def _close_sinks(self) -> None:
-        for sink in self._sinks:
+        closeables: list[FrameSink | EventSink] = [*self._sinks, *self._event_sinks]
+        for sink in closeables:
             try:
                 sink.close()
             except Exception:
@@ -189,6 +207,13 @@ class PipelineBuilder:
         self._tracker: Tracker | None = None
         self._renderer: Renderer | None = None
         self._sinks: list[FrameSink] = []
+        self._event_sinks: list[EventSink] = []
+        self._bus = EventBus()
+
+    @property
+    def event_bus(self) -> EventBus:
+        """The bus analyzers publish to; subscribe extra handlers here."""
+        return self._bus
 
     @classmethod
     def from_config(cls, config: PipelineConfig, models_dir: Path) -> Self:
@@ -220,6 +245,16 @@ class PipelineBuilder:
         self._sinks.append(sink)
         return self
 
+    def with_event_bus(self, bus: EventBus) -> Self:
+        """Publish events on an existing bus (the web layer shares one per session)."""
+        self._bus = bus
+        return self
+
+    def add_event_sink(self, sink: EventSink) -> Self:
+        """Subscribe ``sink`` to every event; the pipeline closes it when done."""
+        self._event_sinks.append(sink)
+        return self
+
     def build(self) -> Pipeline:
         """Create missing components and return a ready pipeline."""
         cfg = self._config
@@ -234,15 +269,20 @@ class PipelineBuilder:
         except BaseException:
             source.close()  # do not leak the capture if a model fails to load
             raise
+        forget_after = cfg.tracker.deepsort.max_age
+        for sink in self._event_sinks:
+            self._bus.subscribe(sink.handle)
         return Pipeline(
             source,
             detector,
             self._renderer or OpenCvRenderer(cfg.rendering),
             tracker=tracker,
+            analyzers=AnalyzerFactory.create_all(cfg.analyzers, self._bus, forget_after),
             sinks=self._sinks,
+            event_sinks=self._event_sinks,
             history=TrackHistory(
                 max_points=cfg.rendering.trail_length,
-                forget_after=cfg.tracker.deepsort.max_age,
+                forget_after=forget_after,
             ),
             fps_meter=FpsMeter(window=cfg.rendering.fps_window),
         )
