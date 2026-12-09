@@ -109,6 +109,8 @@ class RenderContext:
 
     fps: float = 0.0
     stats: Mapping[str, int | float] = field(default_factory=dict)
+    detections: Sequence[Detection] = ()
+    """Raw detections to draw when no tracker is configured (detection-only mode)."""
 
 
 @runtime_checkable

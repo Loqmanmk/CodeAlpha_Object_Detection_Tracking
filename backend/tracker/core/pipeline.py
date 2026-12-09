@@ -1,0 +1,200 @@
+"""The frame-processing pipeline and its builder.
+
+Pipeline / Chain: each frame flows through
+``VideoSource -> Detector -> [Tracker] -> [Analyzers] -> Renderer -> [Sinks]``.
+Components are injected through the constructor (Dependency Inversion), so
+tests swap any stage for a fake and the CLI and web server share this code.
+"""
+
+import threading
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Self
+
+from tracker.config import PipelineConfig
+from tracker.core.detectors import DetectorFactory
+from tracker.core.domain import Frame, VideoFrame
+from tracker.core.interfaces import (
+    Analyzer,
+    Detector,
+    FrameSink,
+    RenderContext,
+    Renderer,
+    Tracker,
+    VideoSource,
+    Warmable,
+)
+from tracker.core.rendering import OpenCvRenderer
+from tracker.core.sources import create_source
+from tracker.logging_setup import get_logger
+
+logger = get_logger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class RunSummary:
+    """What happened during one ``Pipeline.run``."""
+
+    frames: int
+    detections: int
+    elapsed_seconds: float
+    stopped_early: bool
+
+    @property
+    def average_fps(self) -> float:
+        """Processed frames per second of wall-clock time."""
+        return self.frames / self.elapsed_seconds if self.elapsed_seconds > 0 else 0.0
+
+
+class Pipeline:
+    """Runs every stage for each frame and owns the lifetime of its resources."""
+
+    def __init__(
+        self,
+        source: VideoSource,
+        detector: Detector,
+        renderer: Renderer,
+        *,
+        tracker: Tracker | None = None,
+        analyzers: Sequence[Analyzer] = (),
+        sinks: Sequence[FrameSink] = (),
+        log_every: int = 100,
+    ) -> None:
+        self._source = source
+        self._detector = detector
+        self._renderer = renderer
+        self._tracker = tracker
+        self._analyzers = tuple(analyzers)
+        self._sinks = tuple(sinks)
+        self._log_every = max(1, log_every)
+        self._stop = threading.Event()
+
+    def stop(self) -> None:
+        """Ask the run loop to finish after the current frame (thread-safe)."""
+        self._stop.set()
+
+    def process_frame(self, frame: VideoFrame) -> tuple[Frame, int]:
+        """Run one frame through every stage; return the annotated image and detection count."""
+        detections = self._detector.detect(frame.image)
+        tracks = self._tracker.update(detections, frame.image) if self._tracker else []
+        stats: dict[str, int | float] = {}
+        for analyzer in self._analyzers:
+            analyzer.process(tracks, frame.index, frame.timestamp)
+            stats.update(
+                {f"{analyzer.name}.{key}": value for key, value in analyzer.stats().items()}
+            )
+        context = RenderContext(stats=stats, detections=() if self._tracker else detections)
+        annotated = self._renderer.render(frame.image, tracks, context)
+        for sink in self._sinks:
+            sink.write(annotated)
+        return annotated, len(detections)
+
+    def run(self, max_frames: int | None = None) -> RunSummary:
+        """Process frames until the source ends, ``stop()`` is called or ``max_frames``.
+
+        The source and every sink are released even if a stage raises or the
+        user presses Ctrl+C, so no camera or file handle is left open.
+        """
+        frames = detections = 0
+        started = time.perf_counter()
+        logger.info("pipeline_started", sinks=[type(s).__name__ for s in self._sinks])
+        try:
+            with self._source as source:
+                for frame in source.frames():
+                    if self._stop.is_set() or (max_frames is not None and frames >= max_frames):
+                        break
+                    _, count = self.process_frame(frame)
+                    frames += 1
+                    detections += count
+                    if frames % self._log_every == 0:
+                        elapsed = time.perf_counter() - started
+                        logger.info(
+                            "pipeline_progress",
+                            frames=frames,
+                            fps=round(frames / elapsed, 2),
+                            detections_in_frame=count,
+                        )
+        finally:
+            self._close_sinks()
+        summary = RunSummary(
+            frames=frames,
+            detections=detections,
+            elapsed_seconds=time.perf_counter() - started,
+            stopped_early=self._stop.is_set(),
+        )
+        logger.info(
+            "pipeline_finished",
+            frames=summary.frames,
+            detections=summary.detections,
+            average_fps=round(summary.average_fps, 2),
+        )
+        return summary
+
+    def _close_sinks(self) -> None:
+        for sink in self._sinks:
+            try:
+                sink.close()
+            except Exception:
+                logger.exception("sink_close_failed", sink=type(sink).__name__)
+
+
+class PipelineBuilder:
+    """Builder: wires a ``Pipeline`` from configuration.
+
+    Any component can be supplied explicitly (tests, the web layer); the
+    rest are created from config through the factories.
+    """
+
+    def __init__(self, config: PipelineConfig, models_dir: Path) -> None:
+        self._config = config
+        self._models_dir = models_dir
+        self._source: VideoSource | None = None
+        self._detector: Detector | None = None
+        self._renderer: Renderer | None = None
+        self._sinks: list[FrameSink] = []
+
+    @classmethod
+    def from_config(cls, config: PipelineConfig, models_dir: Path) -> Self:
+        """Start a builder for ``config``."""
+        return cls(config, models_dir)
+
+    def with_source(self, source: VideoSource) -> Self:
+        """Use an already-open source instead of the configured one."""
+        self._source = source
+        return self
+
+    def with_detector(self, detector: Detector) -> Self:
+        """Use a given detector instead of creating one from config."""
+        self._detector = detector
+        return self
+
+    def with_renderer(self, renderer: Renderer) -> Self:
+        """Use a given renderer instead of the default OpenCV one."""
+        self._renderer = renderer
+        return self
+
+    def add_sink(self, sink: FrameSink) -> Self:
+        """Send annotated frames to ``sink`` as well."""
+        self._sinks.append(sink)
+        return self
+
+    def build(self) -> Pipeline:
+        """Create missing components and return a ready pipeline."""
+        source = self._source or create_source(self._config.source)
+        try:
+            detector = self._detector or DetectorFactory.create(
+                self._config.detector, self._models_dir
+            )
+            if self._config.detector.warmup and isinstance(detector, Warmable):
+                detector.warmup()
+        except BaseException:
+            source.close()  # do not leak the capture if the model fails to load
+            raise
+        return Pipeline(
+            source,
+            detector,
+            self._renderer or OpenCvRenderer(self._config.rendering),
+            sinks=self._sinks,
+        )

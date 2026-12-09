@@ -16,7 +16,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_CACHE_DIR=/home/app/.cache/uv \
     YOLO_CONFIG_DIR=/home/app/.cache/models/ultralytics \
+    YOLO_AUTOINSTALL=false \
+    YOLO_VERBOSE=false \
     TORCH_HOME=/home/app/.cache/models/torch \
+    TRACKER_MODELS_DIR=/home/app/.cache/models \
     PATH="/opt/venv/bin:${PATH}"
 
 COPY --from=uv /uv /uvx /usr/local/bin/

@@ -4,15 +4,19 @@
 .EXAMPLE
     ./tasks.ps1 test
     ./tasks.ps1 add-py -Pkg httpx -Dev
+    ./tasks.ps1 run-cli -Src samples/demo.mp4 -Extra '--max-frames 100'
 #>
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
     [ValidateSet('help', 'build', 'up', 'down', 'logs', 'shell-backend', 'lock', 'sync', 'test',
-        'lint', 'typecheck', 'format', 'check', 'audit', 'add-py', 'add-js', 'clean')]
+        'lint', 'typecheck', 'format', 'check', 'audit', 'add-py', 'add-js', 'clean',
+        'run-cli', 'download-sample')]
     [string]$Task = 'help',
     [string]$Pkg,
-    [switch]$Dev
+    [switch]$Dev,
+    [string]$Src = 'samples/demo.mp4',
+    [string]$Extra = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,7 +36,13 @@ function Invoke-Backend {
 switch ($Task) {
     'help' {
         Write-Output 'Tasks: build, up, down, logs, shell-backend, lock, sync, test, lint, typecheck,'
-        Write-Output '       format, check, audit, add-py -Pkg <name> [-Dev], add-js -Pkg <name>, clean'
+        Write-Output '       format, check, audit, add-py -Pkg <name> [-Dev], add-js -Pkg <name>, clean,'
+        Write-Output '       download-sample, run-cli [-Src <video>] [-Extra "<extra flags>"]'
+    }
+    'download-sample' { Invoke-Backend sh scripts/download_sample.sh }
+    'run-cli' {
+        $cliFlags = if ($Extra) { $Extra -split '\s+' } else { @() }
+        Invoke-Backend uv run --locked python -m tracker run --source $Src @cliFlags
     }
     'build'         { Invoke-Compose build }
     'up'            { Invoke-Compose up -d --build }

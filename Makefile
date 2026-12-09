@@ -5,7 +5,7 @@ COMPOSE ?= docker compose
 RUN_BACKEND = $(COMPOSE) run --rm backend
 
 .DEFAULT_GOAL := help
-.PHONY: help build up down logs shell-backend lock sync test lint typecheck format check audit add-py add-js clean
+.PHONY: help build up down logs shell-backend lock sync test lint typecheck format check audit add-py add-js clean run-cli download-sample
 
 help: ## List available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-15s %s\n", $$1, $$2}'
@@ -24,6 +24,12 @@ logs: ## Follow the logs of all services
 
 shell-backend: ## Open a shell in a backend container
 	$(RUN_BACKEND) bash
+
+download-sample: ## Download the free-licensed demo video to backend/samples/demo.mp4
+	$(RUN_BACKEND) sh scripts/download_sample.sh
+
+run-cli: ## Annotate a video: make run-cli src=samples/demo.mp4 [args="--max-frames 100"]
+	$(RUN_BACKEND) uv run --locked python -m tracker run --source $(or $(src),samples/demo.mp4) $(args)
 
 lock: ## Re-resolve backend dependencies and update uv.lock
 	$(RUN_BACKEND) uv lock

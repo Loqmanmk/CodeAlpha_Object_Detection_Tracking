@@ -26,6 +26,8 @@ On Windows PowerShell, use `./tasks.ps1 <task>` instead of `make <task>`
 
 | Command | What it does |
 |---|---|
+| `make download-sample` | Fetch the free-licensed demo video (CC BY 4.0) |
+| `make run-cli src=samples/demo.mp4` | Annotate a video; result saved to `outputs/` |
 | `make up` / `make down` | Start / stop the development stack |
 | `make logs` | Follow logs |
 | `make test` | Run the test suite |

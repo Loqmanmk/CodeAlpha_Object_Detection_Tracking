@@ -5,11 +5,19 @@ description = "Real-time object detection, tracking and analytics pipeline."
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "numpy>=2.5.5",
+    "opencv-python-headless>=5.1.0.95",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "pyyaml>=6.0.4",
     "structlog>=26.1.0",
+    "torch>=2.15.0",
+    "torchvision>=0.29.2",
+    "typer>=0.29.3",
+    "ultralytics>=8.4.230",
 ]
+
+[project.scripts]
+tracker = "tracker.cli:app"
 
 [dependency-groups]
 dev = [
@@ -29,6 +37,23 @@ build-backend = "uv_build"
 module-name = "tracker"
 module-root = ""
 
+[tool.uv]
+# The app only ever runs in Linux containers: resolve the lockfile for Linux.
+environments = ["sys_platform == 'linux'"]
+# ultralytics and deep-sort-realtime depend on the GUI build of OpenCV, which
+# needs X11/OpenGL libraries. We ship the headless build instead (ADR 0003).
+override-dependencies = ["opencv-python; sys_platform == 'never'"]
+
+# CPU-only PyTorch wheels: ~4x smaller image than the default CUDA build.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
 # ---------------------------------------------------------------- ruff
 [tool.ruff]
 line-length = 100
@@ -46,6 +71,11 @@ ignore = [
     "D203", "D213",                   # pick one docstring style (D211 + D212)
     "PLR2004",                        # magic numbers are fine in geometry code and tests
 ]
+
+[tool.ruff.lint.pylint]
+# Constructor injection takes several keyword-only collaborators by design.
+max-args = 8
+max-positional-args = 5
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "D", "PLR0913"]
@@ -67,6 +97,10 @@ plugins = ["pydantic.mypy"]
 module = "tests.*"
 disallow_untyped_defs = false
 disallow_incomplete_defs = false
+
+[[tool.mypy.overrides]]
+module = ["torch.*"]
+ignore_missing_imports = true
 
 [tool.pydantic-mypy]
 init_forbid_extra = true

@@ -218,6 +218,8 @@ class RuntimeSettings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_json: bool = True
     config_path: Path = DEFAULT_CONFIG_PATH
+    models_dir: Path = Path(".models")
+    """Where model weights are cached (a named volume in Docker)."""
 
 
 class PipelineConfig(BaseSettings):
