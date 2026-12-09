@@ -154,12 +154,20 @@ class SessionService:
             session.browser_source.close()  # ends the pipeline loop
         return session
 
-    async def finish_stop(self, session: Session) -> None:
-        """Join the session's thread and release files, even if the caller is cancelled."""
+    def finish_stop_in_background(self, session: Session) -> asyncio.Task[None]:
+        """Start joining the session's thread and releasing its files; return the task.
+
+        Synchronous so it can be called from clean-up code that must not await.
+        Shutdown waits for these tasks.
+        """
         task = asyncio.create_task(asyncio.to_thread(session.stop))
         self._stopping.add(task)
         task.add_done_callback(self._stopping.discard)
-        await asyncio.shield(task)  # cancellation of the caller does not stop the clean-up
+        return task
+
+    async def finish_stop(self, session: Session) -> None:
+        """Join the session's thread and release files, even if the caller is cancelled."""
+        await asyncio.shield(self.finish_stop_in_background(session))
 
     async def stop(self, session_id: str) -> None:
         """Stop a session and release its camera, threads and files."""

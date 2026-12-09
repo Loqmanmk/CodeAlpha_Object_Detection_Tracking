@@ -368,3 +368,17 @@ def test_stop_completes_even_if_the_caller_is_cancelled(make_client: ClientFacto
     assert session.browser_source is not None
     assert session.browser_source.closed
     wait_until(lambda: session.status == "stopped")
+
+
+def test_websocket_survives_rapid_reconnects(make_client: ClientFactory) -> None:
+    """Regression: the test client cancels the handler right after closing.
+
+    Clean-up used to await inside the cancelled handler, which let the
+    cancellation escape in roughly 1 of 6 disconnects.
+    """
+    client = make_client(rate_limit_sessions="1000/minute", max_sessions_per_client=20)
+    info = create(client, {"kind": "demo"})
+
+    for _ in range(30):
+        with client.websocket_connect(info["links"]["websocket"]) as ws:
+            assert ws.receive_json()["type"] == "stats"

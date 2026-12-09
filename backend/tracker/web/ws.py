@@ -37,6 +37,15 @@ def _offer(queue: asyncio.Queue[Event], event: Event) -> None:
     queue.put_nowait(event)
 
 
+def _log_task_failure(task: asyncio.Task[None]) -> None:
+    """Done-callback: retrieve a child task's outcome so nothing is left unobserved."""
+    if task.cancelled():
+        return
+    error = task.exception()
+    if error is not None and not isinstance(error, WebSocketDisconnect | RuntimeError):
+        logger.warning("websocket_task_failed", error=type(error).__name__)
+
+
 def _origin_allowed(websocket: WebSocket, settings: WebSettings) -> bool:
     """Block cross-site WebSocket hijacking: browsers always send ``Origin``."""
     origin = websocket.headers.get("origin")
@@ -102,30 +111,32 @@ def build_ws_router(api_prefix: str) -> APIRouter:
             asyncio.create_task(_send_loop(websocket, session, events, settings.stats_interval_s)),
             asyncio.create_task(_receive_loop(websocket, session)),
         }
+        for task in tasks:
+            task.add_done_callback(_log_task_failure)
+        cancelled = False
         try:
             await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        except asyncio.CancelledError:
+            cancelled = True  # the server is tearing the connection down
+            raise
         finally:
-            # Synchronous clean-up first. When the client disconnects this
-            # handler may be cancelled, and then every `await` below can be
-            # interrupted: nothing essential may wait behind one.
+            # Clean-up is synchronous on purpose. If this handler is being
+            # cancelled, awaiting anything here would fight the cancellation
+            # (and could be interrupted half-way), so nothing below awaits
+            # unless the connection is closing normally.
             unsubscribe()
             for task in tasks:
-                task.cancel()
+                task.cancel()  # outcomes are collected by _log_task_failure
             detached: Session | None = None
             if session.source_kind == "browser":
                 # The camera lives in this browser tab: when it leaves, stop the session.
                 with contextlib.suppress(ApiError):  # already stopped (e.g. DELETE)
                     detached = service.detach(session.id)
-
-            results = await asyncio.gather(*tasks, return_exceptions=True)
-            for result in results:
-                if isinstance(result, Exception) and not isinstance(
-                    result, WebSocketDisconnect | RuntimeError
-                ):
-                    logger.warning("websocket_task_failed", error=type(result).__name__)
             if detached is not None:
-                await service.finish_stop(detached)
-            with contextlib.suppress(RuntimeError):
-                await websocket.close()
+                # Joining the pipeline thread continues in the background.
+                service.finish_stop_in_background(detached)
+            if not cancelled:
+                with contextlib.suppress(RuntimeError):
+                    await websocket.close()
 
     return router
