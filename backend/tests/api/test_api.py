@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 import threading
 import time
 from pathlib import Path
@@ -339,3 +341,30 @@ def test_upload_rate_limit(make_client: ClientFactory, synthetic_video: Path) ->
     assert second.status_code == 429
     assert second.json()["error"]["code"] == "rate_limited"
     assert int(second.headers["retry-after"]) > 0
+
+
+def test_stop_completes_even_if_the_caller_is_cancelled(make_client: ClientFactory) -> None:
+    """A disconnecting client can cancel the code that is stopping its session.
+
+    The session must still leave the registry at once, release the camera and
+    finish stopping in the background (the WebSocket clean-up relies on this).
+    """
+    client = make_client()
+    info = create(client, {"kind": "browser"})
+    service = client.app.state.service  # type: ignore[attr-defined]
+    session = service.manager.get(info["session_id"])
+
+    async def cancel_mid_stop() -> None:
+        task = asyncio.create_task(service.stop(session.id))
+        await asyncio.sleep(0)  # let it start, then cancel it like a disconnect would
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+    assert client.portal is not None
+    client.portal.call(cancel_mid_stop)
+
+    assert client.get(f"{API}/sessions/{session.id}").status_code == 404
+    assert session.browser_source is not None
+    assert session.browser_source.closed
+    wait_until(lambda: session.status == "stopped")

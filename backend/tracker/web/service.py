@@ -46,6 +46,7 @@ class SessionService:
         self._settings = settings
         self._base = base_config
         self._builder_factory = builder_factory
+        self._stopping: set[asyncio.Task[None]] = set()  # strong refs until done
 
     @property
     def manager(self) -> SessionManager:
@@ -139,12 +140,30 @@ class SessionService:
                 on_closed()  # limits refused the session: free the claimed upload
             raise
 
-    async def stop(self, session_id: str) -> None:
-        """Stop a session and release its camera, threads and files."""
+    def detach(self, session_id: str) -> Session:
+        """Unregister a session and stop its input, synchronously.
+
+        No ``await`` here on purpose: callers run this first in clean-up code
+        that may be cancelled (client disconnects), so the session is gone and
+        the camera released even if the rest of the clean-up is interrupted.
+        """
         session = self._manager.remove(session_id)
         if session is None:
             raise ApiError(404, "session_not_found", "This session has ended or doesn't exist.")
-        await asyncio.to_thread(session.stop)
+        if session.browser_source is not None:
+            session.browser_source.close()  # ends the pipeline loop
+        return session
+
+    async def finish_stop(self, session: Session) -> None:
+        """Join the session's thread and release files, even if the caller is cancelled."""
+        task = asyncio.create_task(asyncio.to_thread(session.stop))
+        self._stopping.add(task)
+        task.add_done_callback(self._stopping.discard)
+        await asyncio.shield(task)  # cancellation of the caller does not stop the clean-up
+
+    async def stop(self, session_id: str) -> None:
+        """Stop a session and release its camera, threads and files."""
+        await self.finish_stop(self.detach(session_id))
 
     async def reap(self) -> None:
         """Stop idle or overdue sessions and delete expired uploads."""
@@ -157,4 +176,8 @@ class SessionService:
     async def shutdown(self) -> None:
         """Stop everything (application shutdown)."""
         sessions = [s for sid in self._manager.all_ids() if (s := self._manager.remove(sid))]
-        await asyncio.gather(*(asyncio.to_thread(s.stop) for s in sessions))
+        await asyncio.gather(
+            *(asyncio.to_thread(s.stop) for s in sessions),
+            *list(self._stopping),  # clean-ups started by disconnected clients
+            return_exceptions=True,
+        )

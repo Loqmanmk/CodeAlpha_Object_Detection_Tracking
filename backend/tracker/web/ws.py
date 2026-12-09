@@ -105,19 +105,26 @@ def build_ws_router(api_prefix: str) -> APIRouter:
         try:
             await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         finally:
+            # Synchronous clean-up first. When the client disconnects this
+            # handler may be cancelled, and then every `await` below can be
+            # interrupted: nothing essential may wait behind one.
+            unsubscribe()
             for task in tasks:
                 task.cancel()
+            detached: Session | None = None
+            if session.source_kind == "browser":
+                # The camera lives in this browser tab: when it leaves, stop the session.
+                with contextlib.suppress(ApiError):  # already stopped (e.g. DELETE)
+                    detached = service.detach(session.id)
+
             results = await asyncio.gather(*tasks, return_exceptions=True)
             for result in results:
                 if isinstance(result, Exception) and not isinstance(
                     result, WebSocketDisconnect | RuntimeError
                 ):
                     logger.warning("websocket_task_failed", error=type(result).__name__)
-            unsubscribe()
-            if session.source_kind == "browser":
-                # The camera lives in this browser tab: when it leaves, stop the session.
-                with contextlib.suppress(ApiError):
-                    await service.stop(session.id)
+            if detached is not None:
+                await service.finish_stop(detached)
             with contextlib.suppress(RuntimeError):
                 await websocket.close()
 

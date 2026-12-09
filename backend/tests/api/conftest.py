@@ -65,6 +65,8 @@ def make_client(tmp_path: Path, synthetic_video: Path) -> Iterator[ClientFactory
                 "upload_dir": tmp_path / "uploads",
                 "cors_origins": [ALLOWED_ORIGIN],
                 "stats_interval_s": 0.1,
+                # Tests poll quickly; only the rate-limit tests opt into tight limits.
+                "rate_limit_default": "10000/minute",
                 **web,
             }
         )
