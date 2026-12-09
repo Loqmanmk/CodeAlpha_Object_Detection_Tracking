@@ -22,15 +22,15 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-Location -Path $PSScriptRoot
 
+# Plain functions (no param block) on purpose: an advanced function would treat
+# flags like `-d` as its own common parameters (-Debug) instead of passing them on.
 function Invoke-Compose {
-    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
-    & docker compose @Arguments
+    & docker compose @args
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
 function Invoke-Backend {
-    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
-    Invoke-Compose run --rm backend @Arguments
+    Invoke-Compose run --rm backend @args
 }
 
 switch ($Task) {

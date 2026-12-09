@@ -8,7 +8,7 @@ tests swap any stage for a fake and the CLI and web server share this code.
 
 import threading
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Self
@@ -50,6 +50,8 @@ class FrameResult:
     tracks: Sequence[Track]
     fps: float
     stats: Mapping[str, int | float] = field(default_factory=dict)
+    frame_index: int = 0
+    unique_tracks: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +91,7 @@ class Pipeline:
         event_sinks: Sequence[EventSink] = (),
         history: TrackHistory | None = None,
         fps_meter: FpsMeter | None = None,
+        listeners: Sequence[Callable[[FrameResult], None]] = (),
         log_every: int = 100,
     ) -> None:
         self._source = source
@@ -100,6 +103,7 @@ class Pipeline:
         self._event_sinks = tuple(event_sinks)  # subscribed by the builder; closed here
         self._history = history or TrackHistory(max_points=30, forget_after=30)
         self._fps = fps_meter or FpsMeter()
+        self._listeners = tuple(listeners)
         self._log_every = max(1, log_every)
         self._seen_track_ids: set[int] = set()
         self._stop = threading.Event()
@@ -132,9 +136,18 @@ class Pipeline:
         annotated = self._renderer.render(frame.image, tracks, context)
         for sink in self._sinks:
             sink.write(annotated)
-        return FrameResult(
-            annotated=annotated, detections=len(detections), tracks=tracks, fps=fps, stats=stats
+        result = FrameResult(
+            annotated=annotated,
+            detections=len(detections),
+            tracks=tracks,
+            fps=fps,
+            stats=stats,
+            frame_index=frame.index,
+            unique_tracks=len(self._seen_track_ids),
         )
+        for listener in self._listeners:
+            listener(result)
+        return result
 
     def run(self, max_frames: int | None = None) -> RunSummary:
         """Process frames until the source ends, ``stop()`` is called or ``max_frames``.
@@ -208,6 +221,7 @@ class PipelineBuilder:
         self._renderer: Renderer | None = None
         self._sinks: list[FrameSink] = []
         self._event_sinks: list[EventSink] = []
+        self._listeners: list[Callable[[FrameResult], None]] = []
         self._bus = EventBus()
 
     @property
@@ -250,6 +264,11 @@ class PipelineBuilder:
         self._bus = bus
         return self
 
+    def add_result_listener(self, listener: Callable[[FrameResult], None]) -> Self:
+        """Call ``listener`` after every frame (live stats in web mode)."""
+        self._listeners.append(listener)
+        return self
+
     def add_event_sink(self, sink: EventSink) -> Self:
         """Subscribe ``sink`` to every event; the pipeline closes it when done."""
         self._event_sinks.append(sink)
@@ -280,6 +299,7 @@ class PipelineBuilder:
             analyzers=AnalyzerFactory.create_all(cfg.analyzers, self._bus, forget_after),
             sinks=self._sinks,
             event_sinks=self._event_sinks,
+            listeners=self._listeners,
             history=TrackHistory(
                 max_points=cfg.rendering.trail_length,
                 forget_after=forget_after,

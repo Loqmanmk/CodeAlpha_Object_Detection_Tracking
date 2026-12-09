@@ -1,5 +1,5 @@
-# Development stack: source is bind-mounted, dependencies live in named volumes
-# so nothing is installed on the host machine.
+# Development stack: source is bind-mounted with hot reload, dependencies and
+# data live in named volumes, so nothing is installed on the host machine.
 name: detection
 
 services:
@@ -13,18 +13,45 @@ services:
         required: false
     environment:
       TRACKER_ENV: development
+      # Windows/macOS bind mounts do not deliver file events: poll for changes.
+      WATCHFILES_FORCE_POLLING: "true"
+    command:
+      - uv
+      - run
+      - --locked
+      - uvicorn
+      - tracker.web.app:create_app
+      - --factory
+      - --host=0.0.0.0
+      - --port=8000
+      - --reload
+      - --reload-dir=tracker
+      - --reload-dir=configs
+      - --ws-max-size=2097152
+      - --no-access-log
+    ports:
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./backend:/app
       - ./outputs:/app/outputs
       - backend-venv:/opt/venv
       - uv-cache:/home/app/.cache/uv
       - model-cache:/home/app/.cache/models
-    # Placeholder until the web server lands (Phase 5): keeps the container
-    # available for `make shell-backend`. One-off tasks use `docker compose run`.
-    command: ["sleep", "infinity"]
+      - app-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
     init: true
 
 volumes:
   backend-venv:
   uv-cache:
   model-cache:
+  app-data:

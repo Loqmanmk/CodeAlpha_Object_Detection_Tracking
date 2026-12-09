@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
-# Multi-stage image. Phase 1 ships the `dev` target; the slim `prod` target
-# (no dev tools, baked-in dependencies, healthcheck) is added with the web server.
+# Multi-stage image. The `dev` target is used by docker-compose.yml; the slim
+# `prod` target (no dev tools, baked-in dependencies) is added with deployment.
 
 ARG PYTHON_IMAGE=python:3.14-slim
 
@@ -20,6 +20,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     YOLO_VERBOSE=false \
     TORCH_HOME=/home/app/.cache/models/torch \
     TRACKER_MODELS_DIR=/home/app/.cache/models \
+    TRACKER_WEB_UPLOAD_DIR=/data/uploads \
     PATH="/opt/venv/bin:${PATH}"
 
 COPY --from=uv /uv /uvx /usr/local/bin/
@@ -29,7 +30,7 @@ COPY --from=uv /uv /uvx /usr/local/bin/
 RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --create-home --home-dir /home/app app \
  && install -d -o app -g app /app /opt/venv /home/app/.cache \
-      /home/app/.cache/uv /home/app/.cache/models
+      /home/app/.cache/uv /home/app/.cache/models /data /data/uploads
 
 WORKDIR /app
 
