@@ -7,6 +7,13 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
+        exclude: ^frontend/pnpm-lock\.yaml$
+      # pnpm 12 writes its lockfile as two YAML documents (pnpm's own version,
+      # then the project's packages): valid YAML, so allow it for that file only.
+      - id: check-yaml
+        name: check yaml (pnpm lockfile)
+        args: [--allow-multiple-documents]
+        files: ^frontend/pnpm-lock\.yaml$
       - id: check-toml
       - id: check-merge-conflict
       - id: check-added-large-files
