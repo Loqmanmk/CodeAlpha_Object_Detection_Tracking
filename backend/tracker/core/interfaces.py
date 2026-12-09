@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from types import TracebackType
 from typing import Protocol, Self, runtime_checkable
 
-from tracker.core.domain import Detection, Event, Frame, Track, VideoFrame
+from tracker.core.domain import Detection, Event, Frame, Point, Track, VideoFrame
 
 
 @runtime_checkable
@@ -111,6 +111,8 @@ class RenderContext:
     stats: Mapping[str, int | float] = field(default_factory=dict)
     detections: Sequence[Detection] = ()
     """Raw detections to draw when no tracker is configured (detection-only mode)."""
+    trails: Mapping[int, Sequence[Point]] = field(default_factory=dict)
+    """Recent anchor points per track id, oldest first."""
 
 
 @runtime_checkable

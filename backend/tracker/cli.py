@@ -122,7 +122,8 @@ def run(  # noqa: PLR0917 - Typer maps each parameter to a CLI option
         raise typer.Exit(EXIT_INTERRUPTED) from None
 
     typer.secho(
-        f"Done: {summary.frames} frames at {summary.average_fps:.1f} FPS -> {output_path}",
+        f"Done: {summary.frames} frames, {summary.unique_tracks} tracked objects, "
+        f"{summary.average_fps:.1f} FPS -> {output_path}",
         fg=typer.colors.GREEN,
         err=True,
     )

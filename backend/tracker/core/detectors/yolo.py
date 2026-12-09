@@ -13,6 +13,7 @@ import numpy as np
 import numpy.typing as npt
 
 from tracker.config import DetectorConfig
+from tracker.core.device import resolve_device
 from tracker.core.domain import BBox, Detection, Frame
 from tracker.core.errors import DetectorError
 from tracker.logging_setup import get_logger
@@ -109,14 +110,6 @@ class YoloDetector:
         logger.info("detector_warmed_up", image_size=self._image_size)
 
 
-def _resolve_device(device: str) -> str:
-    if device != "auto":
-        return device
-    import torch  # noqa: PLC0415 - heavy import, only when "auto" is requested
-
-    return "cuda" if torch.cuda.is_available() else "cpu"
-
-
 def load_yolo_model(model_names: Sequence[str], weights_dir: Path) -> YoloModel:
     """Load the first model that works, downloading weights once into ``weights_dir``.
 
@@ -149,6 +142,6 @@ def build_yolo_detector(config: DetectorConfig, models_dir: Path) -> YoloDetecto
         confidence=config.confidence,
         iou=config.iou,
         image_size=config.image_size,
-        device=_resolve_device(config.device),
+        device=resolve_device(config.device),
         classes=config.classes,
     )

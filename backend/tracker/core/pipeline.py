@@ -1,7 +1,7 @@
 """The frame-processing pipeline and its builder.
 
 Pipeline / Chain: each frame flows through
-``VideoSource -> Detector -> [Tracker] -> [Analyzers] -> Renderer -> [Sinks]``.
+``VideoSource -> Detector -> Tracker -> [Analyzers] -> Renderer -> [Sinks]``.
 Components are injected through the constructor (Dependency Inversion), so
 tests swap any stage for a fake and the CLI and web server share this code.
 """
@@ -15,7 +15,10 @@ from typing import Self
 
 from tracker.config import PipelineConfig
 from tracker.core.detectors import DetectorFactory
-from tracker.core.domain import Frame, VideoFrame
+from tracker.core.device import resolve_device
+from tracker.core.domain import Frame, Track, VideoFrame
+from tracker.core.fps import FpsMeter
+from tracker.core.history import TrackHistory
 from tracker.core.interfaces import (
     Analyzer,
     Detector,
@@ -28,9 +31,20 @@ from tracker.core.interfaces import (
 )
 from tracker.core.rendering import OpenCvRenderer
 from tracker.core.sources import create_source
+from tracker.core.trackers import TrackerFactory
 from tracker.logging_setup import get_logger
 
 logger = get_logger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class FrameResult:
+    """Output of one pipeline step."""
+
+    annotated: Frame
+    detections: int
+    tracks: Sequence[Track]
+    fps: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +53,7 @@ class RunSummary:
 
     frames: int
     detections: int
+    unique_tracks: int
     elapsed_seconds: float
     stopped_early: bool
 
@@ -49,9 +64,13 @@ class RunSummary:
 
 
 class Pipeline:
-    """Runs every stage for each frame and owns the lifetime of its resources."""
+    """Runs every stage for each frame and owns the lifetime of its resources.
 
-    def __init__(
+    ``tracker=None`` gives a detection-only pipeline (raw boxes, no IDs),
+    which is useful for benchmarking the detector on its own.
+    """
+
+    def __init__(  # noqa: PLR0913 - one injected collaborator per pipeline stage
         self,
         source: VideoSource,
         detector: Detector,
@@ -60,6 +79,8 @@ class Pipeline:
         tracker: Tracker | None = None,
         analyzers: Sequence[Analyzer] = (),
         sinks: Sequence[FrameSink] = (),
+        history: TrackHistory | None = None,
+        fps_meter: FpsMeter | None = None,
         log_every: int = 100,
     ) -> None:
         self._source = source
@@ -68,28 +89,39 @@ class Pipeline:
         self._tracker = tracker
         self._analyzers = tuple(analyzers)
         self._sinks = tuple(sinks)
+        self._history = history or TrackHistory(max_points=30, forget_after=30)
+        self._fps = fps_meter or FpsMeter()
         self._log_every = max(1, log_every)
+        self._seen_track_ids: set[int] = set()
         self._stop = threading.Event()
 
     def stop(self) -> None:
         """Ask the run loop to finish after the current frame (thread-safe)."""
         self._stop.set()
 
-    def process_frame(self, frame: VideoFrame) -> tuple[Frame, int]:
-        """Run one frame through every stage; return the annotated image and detection count."""
+    def process_frame(self, frame: VideoFrame) -> FrameResult:
+        """Run one frame through every stage."""
         detections = self._detector.detect(frame.image)
         tracks = self._tracker.update(detections, frame.image) if self._tracker else []
+        self._history.update(tracks)
+        self._seen_track_ids.update(track.track_id for track in tracks)
         stats: dict[str, int | float] = {}
         for analyzer in self._analyzers:
             analyzer.process(tracks, frame.index, frame.timestamp)
             stats.update(
                 {f"{analyzer.name}.{key}": value for key, value in analyzer.stats().items()}
             )
-        context = RenderContext(stats=stats, detections=() if self._tracker else detections)
+        fps = self._fps.tick()
+        context = RenderContext(
+            fps=fps,
+            stats=stats,
+            detections=() if self._tracker else detections,
+            trails=self._history.trails(),
+        )
         annotated = self._renderer.render(frame.image, tracks, context)
         for sink in self._sinks:
             sink.write(annotated)
-        return annotated, len(detections)
+        return FrameResult(annotated=annotated, detections=len(detections), tracks=tracks, fps=fps)
 
     def run(self, max_frames: int | None = None) -> RunSummary:
         """Process frames until the source ends, ``stop()`` is called or ``max_frames``.
@@ -105,22 +137,23 @@ class Pipeline:
                 for frame in source.frames():
                     if self._stop.is_set() or (max_frames is not None and frames >= max_frames):
                         break
-                    _, count = self.process_frame(frame)
+                    result = self.process_frame(frame)
                     frames += 1
-                    detections += count
+                    detections += result.detections
                     if frames % self._log_every == 0:
-                        elapsed = time.perf_counter() - started
                         logger.info(
                             "pipeline_progress",
                             frames=frames,
-                            fps=round(frames / elapsed, 2),
-                            detections_in_frame=count,
+                            fps=round(result.fps, 2),
+                            detections_in_frame=result.detections,
+                            active_tracks=len(result.tracks),
                         )
         finally:
             self._close_sinks()
         summary = RunSummary(
             frames=frames,
             detections=detections,
+            unique_tracks=len(self._seen_track_ids),
             elapsed_seconds=time.perf_counter() - started,
             stopped_early=self._stop.is_set(),
         )
@@ -128,6 +161,7 @@ class Pipeline:
             "pipeline_finished",
             frames=summary.frames,
             detections=summary.detections,
+            unique_tracks=summary.unique_tracks,
             average_fps=round(summary.average_fps, 2),
         )
         return summary
@@ -152,6 +186,7 @@ class PipelineBuilder:
         self._models_dir = models_dir
         self._source: VideoSource | None = None
         self._detector: Detector | None = None
+        self._tracker: Tracker | None = None
         self._renderer: Renderer | None = None
         self._sinks: list[FrameSink] = []
 
@@ -170,6 +205,11 @@ class PipelineBuilder:
         self._detector = detector
         return self
 
+    def with_tracker(self, tracker: Tracker) -> Self:
+        """Use a given tracker instead of creating one from config."""
+        self._tracker = tracker
+        return self
+
     def with_renderer(self, renderer: Renderer) -> Self:
         """Use a given renderer instead of the default OpenCV one."""
         self._renderer = renderer
@@ -182,19 +222,27 @@ class PipelineBuilder:
 
     def build(self) -> Pipeline:
         """Create missing components and return a ready pipeline."""
-        source = self._source or create_source(self._config.source)
+        cfg = self._config
+        source = self._source or create_source(cfg.source)
         try:
-            detector = self._detector or DetectorFactory.create(
-                self._config.detector, self._models_dir
-            )
-            if self._config.detector.warmup and isinstance(detector, Warmable):
+            detector = self._detector or DetectorFactory.create(cfg.detector, self._models_dir)
+            if cfg.detector.warmup and isinstance(detector, Warmable):
                 detector.warmup()
+            tracker = self._tracker or TrackerFactory.create(
+                cfg.tracker, resolve_device(cfg.detector.device)
+            )
         except BaseException:
-            source.close()  # do not leak the capture if the model fails to load
+            source.close()  # do not leak the capture if a model fails to load
             raise
         return Pipeline(
             source,
             detector,
-            self._renderer or OpenCvRenderer(self._config.rendering),
+            self._renderer or OpenCvRenderer(cfg.rendering),
+            tracker=tracker,
             sinks=self._sinks,
+            history=TrackHistory(
+                max_points=cfg.rendering.trail_length,
+                forget_after=cfg.tracker.deepsort.max_age,
+            ),
+            fps_meter=FpsMeter(window=cfg.rendering.fps_window),
         )

@@ -2,7 +2,7 @@ import numpy as np
 
 from tests.fakes import blank_frame
 from tracker.config import RenderingConfig
-from tracker.core.domain import BBox, Detection, Track
+from tracker.core.domain import BBox, Detection, Point, Track
 from tracker.core.interfaces import RenderContext, Renderer
 from tracker.core.rendering import OpenCvRenderer, color_for_id, readable_text_color
 
@@ -59,6 +59,18 @@ class TestRenderer:
 
         assert out.shape == frame.shape
 
+    def test_label_stays_inside_the_frame_at_the_right_edge(self) -> None:
+        frame = blank_frame(200, 150)
+        track = Track(1, BBox(185, 60, 199, 120), "person", 0.8)
+        config = RenderingConfig(show_fps=False)
+
+        out = OpenCvRenderer(config).render(frame, [track], RenderContext())
+
+        # The label background extends left of the box instead of being cut off.
+        color = np.array(color_for_id(1, config.palette_seed), dtype=np.uint8)
+        left_of_box = out[30:60, :150]
+        assert (left_of_box == color).all(axis=-1).any()
+
     def test_label_without_confidence(self) -> None:
         frame = blank_frame(200, 150)
         track = Track(1, BBox(40, 50, 120, 130), "person", 0.8)
@@ -68,3 +80,34 @@ class TestRenderer:
         )
 
         assert not np.array_equal(with_conf, without_conf)
+
+    def test_draws_trail_in_track_color(self) -> None:
+        frame = blank_frame(300, 200)
+        track = Track(5, BBox(200, 100, 240, 180), "person", 0.9)
+        trail = [Point(20, 150), Point(80, 150), Point(140, 150)]
+        config = RenderingConfig(show_fps=False)
+
+        out = OpenCvRenderer(config).render(frame, [track], RenderContext(trails={5: trail}))
+
+        assert tuple(int(c) for c in out[150, 110]) == color_for_id(5, config.palette_seed)
+
+    def test_trails_of_tracks_not_in_frame_are_not_drawn(self) -> None:
+        frame = blank_frame(300, 200)
+        trail = [Point(20, 150), Point(140, 150)]
+
+        out = OpenCvRenderer(RenderingConfig(show_fps=False)).render(
+            frame, [], RenderContext(trails={9: trail})
+        )
+
+        assert not out.any()
+
+    def test_fps_badge_is_drawn_only_when_enabled(self) -> None:
+        frame = blank_frame(300, 200, value=200)
+
+        shown = OpenCvRenderer(RenderingConfig()).render(frame, [], RenderContext(fps=12.3))
+        hidden = OpenCvRenderer(RenderingConfig(show_fps=False)).render(
+            frame, [], RenderContext(fps=12.3)
+        )
+
+        assert shown[12, 12].mean() < 200, "badge darkens the corner"
+        assert np.array_equal(hidden, frame)

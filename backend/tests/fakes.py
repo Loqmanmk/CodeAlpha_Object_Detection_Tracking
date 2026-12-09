@@ -6,7 +6,7 @@ from typing import Any, Self
 
 import numpy as np
 
-from tracker.core.domain import BBox, Detection, Frame, VideoFrame
+from tracker.core.domain import BBox, Detection, Frame, Track, VideoFrame
 
 
 def blank_frame(width: int = 64, height: int = 48, value: int = 0) -> Frame:
@@ -59,6 +59,46 @@ class FakeDetector:
 
     def warmup(self) -> None:
         self.warmed_up = True
+
+
+class FakeEmbedder:
+    """Cheap appearance vector: the mean colour of each crop (plus a bias)."""
+
+    def embed(self, frame: Frame, boxes: Sequence[BBox]) -> list[np.ndarray]:
+        vectors = []
+        for box in boxes:
+            x1, y1, x2, y2 = box.clip(frame.shape[1], frame.shape[0]).to_int_xyxy()
+            patch = frame[y1 : max(y2, y1 + 1), x1 : max(x2, x1 + 1)]
+            mean = patch.reshape(-1, 3).mean(axis=0) if patch.size else np.zeros(3)
+            vectors.append(np.append(mean, 1.0).astype(np.float32))
+        return vectors
+
+
+class FakeTracker:
+    """Gives every detection a fixed id equal to its position in the list + 1."""
+
+    def update(self, detections: Sequence[Detection], frame: Frame) -> list[Track]:
+        return [Track(i + 1, d.bbox, d.class_name, d.confidence) for i, d in enumerate(detections)]
+
+    def reset(self) -> None:
+        pass
+
+
+class RecordingAnalyzer:
+    """Spy analyzer: remembers the tracks of every frame."""
+
+    def __init__(self) -> None:
+        self.frames: list[list[Track]] = []
+
+    @property
+    def name(self) -> str:
+        return "recorder"
+
+    def process(self, tracks: Sequence[Track], frame_idx: int, timestamp: float) -> None:
+        self.frames.append(list(tracks))
+
+    def stats(self) -> Mapping[str, int | float]:
+        return {"frames": len(self.frames)}
 
 
 class ListSink:

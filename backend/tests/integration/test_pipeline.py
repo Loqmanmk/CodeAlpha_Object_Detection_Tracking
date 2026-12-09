@@ -1,12 +1,16 @@
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
-from tests.fakes import FakeDetector, FakeSource, ListSink
-from tracker.config import PipelineConfig, RenderingConfig
-from tracker.core.domain import Frame
+from tests.fakes import FakeDetector, FakeSource, FakeTracker, ListSink, RecordingAnalyzer
+from tracker.config import DeepSortConfig, PipelineConfig, RenderingConfig
+from tracker.core.domain import Frame, Track
+from tracker.core.history import TrackHistory
+from tracker.core.interfaces import RenderContext
 from tracker.core.pipeline import Pipeline, PipelineBuilder
 from tracker.core.rendering import OpenCvRenderer
+from tracker.core.trackers import DeepSortTracker, MobileNetEmbedder
 
 
 def _pipeline(source: FakeSource, sink: ListSink, detector: FakeDetector | None = None) -> Pipeline:
@@ -106,3 +110,53 @@ def test_builder_closes_source_if_detector_creation_fails(tmp_path: Path) -> Non
         )
 
     assert source.closed
+
+
+def test_ids_persist_across_frames_with_a_real_tracker() -> None:
+    """Spec test: FakeSource (3 frames) + FakeDetector + real Deep SORT."""
+    tracker = DeepSortTracker(
+        DeepSortConfig(n_init=1), MobileNetEmbedder(device="cpu", batch_size=4)
+    )
+    recorder, sink = RecordingAnalyzer(), ListSink()
+    pipeline = Pipeline(
+        FakeSource(count=3),
+        FakeDetector(),
+        OpenCvRenderer(RenderingConfig()),
+        tracker=tracker,
+        analyzers=[recorder],
+        sinks=[sink],
+    )
+
+    summary = pipeline.run()
+
+    ids_per_frame = [[t.track_id for t in tracks] for tracks in recorder.frames]
+    confirmed = [ids for ids in ids_per_frame if ids]
+    assert len(confirmed) >= 2, ids_per_frame
+    assert all(ids == confirmed[0] for ids in confirmed), ids_per_frame
+    assert summary.unique_tracks == 1
+    assert len(sink.frames) == 3
+
+
+def test_trails_and_stats_reach_the_renderer() -> None:
+    contexts: list[RenderContext] = []
+
+    class SpyRenderer:
+        def render(self, frame: Frame, tracks: Sequence[Track], context: RenderContext) -> Frame:
+            contexts.append(context)
+            return frame
+
+    pipeline = Pipeline(
+        FakeSource(count=3),
+        FakeDetector(),
+        SpyRenderer(),
+        tracker=FakeTracker(),
+        analyzers=[RecordingAnalyzer()],
+        history=TrackHistory(max_points=10, forget_after=5),
+    )
+
+    pipeline.run()
+
+    assert len(contexts[-1].trails[1]) == 3
+    assert contexts[-1].stats == {"recorder.frames": 3}
+    assert contexts[-1].detections == (), "raw boxes are hidden once a tracker runs"
+    assert contexts[-1].fps > 0
