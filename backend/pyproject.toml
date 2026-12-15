@@ -32,12 +32,12 @@ dev = [
     "mypy>=2.4.1",
     "pip-audit>=2.10.1",
     "pytest>=9.2.0",
-    "ruff>=0.17.6",
+    "ruff>=0.17.7",
     "types-pyyaml",
 ]
 
 [build-system]
-requires = ["uv_build>=0.13.13,<0.14"]
+requires = ["uv_build>=0.13.15,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
