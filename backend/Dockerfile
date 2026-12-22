@@ -4,7 +4,7 @@
 
 ARG PYTHON_IMAGE=python:3.14-slim
 
-FROM ghcr.io/astral-sh/uv:0.13.13 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
 # ------------------------------------------------------------------ base
 FROM ${PYTHON_IMAGE} AS base
