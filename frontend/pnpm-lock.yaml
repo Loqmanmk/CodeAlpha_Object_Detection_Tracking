@@ -189,8 +189,8 @@ importers:
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource-variable/overpass-mono':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.0
       lucide-react:
         specifier: ^1.89.0
         version: 1.89.0(@types/react@19.3.3)(react@19.3.1)
@@ -401,8 +401,8 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@fontsource-variable/overpass-mono@5.3.1':
-    resolution: {integrity: sha512-lQq9+NXS4wUNGixN75Ed8y+8/iLgxoziz9PRsThQhk44zbTN5yQCWgy/Gpx9eAbejnoVsRGW4QziSekvYa/O3w==}
+  '@fontsource-variable/overpass-mono@6.0.0':
+    resolution: {integrity: sha512-uauxz3DpjVrqZcdtQgr393aEUgakWTRcd+E26Yz2tkezbofnxBMcEMGHsT803JyhSvEqnA5kUPOYWh6/695Mjg==}
 
   '@fontsource-variable/overpass@5.3.1':
     resolution: {integrity: sha512-U3b+g98S8J5mNzrl/NhHfZSQTUiExVGJX1Qb8RGjVGWwbEHk0/YwOLioZiXCmBP1qGRqtY4l09lUye4LHPv6nw==}
@@ -1972,7 +1972,7 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
-  '@fontsource-variable/overpass-mono@5.3.1': {}
+  '@fontsource-variable/overpass-mono@6.0.0': {}
 
   '@fontsource-variable/overpass@5.3.1': {}
 
