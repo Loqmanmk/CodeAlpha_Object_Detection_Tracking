@@ -186,8 +186,8 @@ importers:
   .:
     dependencies:
       '@fontsource-variable/overpass':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.0
       '@fontsource-variable/overpass-mono':
         specifier: ^5.3.1
         version: 5.3.1
@@ -404,8 +404,8 @@ packages:
   '@fontsource-variable/overpass-mono@5.3.1':
     resolution: {integrity: sha512-lQq9+NXS4wUNGixN75Ed8y+8/iLgxoziz9PRsThQhk44zbTN5yQCWgy/Gpx9eAbejnoVsRGW4QziSekvYa/O3w==}
 
-  '@fontsource-variable/overpass@5.3.1':
-    resolution: {integrity: sha512-U3b+g98S8J5mNzrl/NhHfZSQTUiExVGJX1Qb8RGjVGWwbEHk0/YwOLioZiXCmBP1qGRqtY4l09lUye4LHPv6nw==}
+  '@fontsource-variable/overpass@6.0.0':
+    resolution: {integrity: sha512-IL3F5TzR4kLalmqfgcB2APJhZdZW7e8YptV6emyS38l44sRbCh9LTOuy2h7YASABUVcAZD2ZMoesc0fBNnER2Q==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -1974,7 +1974,7 @@ snapshots:
 
   '@fontsource-variable/overpass-mono@5.3.1': {}
 
-  '@fontsource-variable/overpass@5.3.1': {}
+  '@fontsource-variable/overpass@6.0.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
